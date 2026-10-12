@@ -1,2 +1,164 @@
-<!-- File to initiate hosting -->
- <!-- This is a test push -->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weber State Clubs &amp; Organizations</title>
+  <meta name="description" content="Find and join active Weber State clubs and organizations.">
+  <link rel="preload" href="fonts/crimson-pro-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-row">
+      <a class="brand" href="#">
+        <span class="brand-name">Weber State</span>
+        <span class="brand-sub">Clubs &amp; Organizations</span>
+      </a>
+      <nav aria-label="Primary" class="nav">
+        <a href="#directory">Find a club</a>
+        <a href="#events">Events</a>
+        <a href="#start">Start a club</a>
+        <a class="btn-header" href="#officers">Officer login</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-inner">
+        <p class="eyebrow">Student Involvement &amp; Leadership</p>
+        <h1 class="hero-title">Find your people at Weber State.</h1>
+        <p class="hero-lede">Every club in one place: browse <span data-count>291</span> student organizations, see when they meet, check in at events with your Wildcat ID, and get updates without hunting through five different pages.</p>
+        <form class="hero-search" role="search" id="hero-search">
+          <label for="home-search" class="sr-only">Search clubs</label>
+          <input id="home-search" class="input input-lg" name="q" type="search" placeholder="Search by club, sport, or interest" autocomplete="off">
+          <button type="submit" class="btn btn-primary btn-lg">Search</button>
+        </form>
+        <div class="chips" id="chips"></div>
+      </div>
+    </section>
+
+    <section id="directory" class="container section">
+      <div class="section-head">
+        <h2 class="h2-home">Club directory</h2>
+      </div>
+      <div class="split">
+        <aside aria-label="Filters" class="sidebar">
+          <div class="field">
+            <label for="dir-search" class="field-label">Search</label>
+            <input id="dir-search" class="input" type="search" placeholder="Club, sport, or interest" autocomplete="off">
+          </div>
+          <fieldset class="filter-list">
+            <legend class="field-label">Category</legend>
+            <div id="filter-list"></div>
+          </fieldset>
+          <label class="check">
+            <input type="checkbox" id="has-desc">
+            Only clubs with a description
+          </label>
+        </aside>
+
+        <section aria-label="Results" class="results">
+          <div class="results-head">
+            <p class="results-count" id="result-count" aria-live="polite"></p>
+            <span class="results-sort">Sorted A–Z</span>
+          </div>
+          <div class="grid" id="grid"></div>
+          <div class="empty" id="empty" hidden>
+            No clubs match. Try another keyword, or <a href="#start">start one</a>.
+          </div>
+          <div class="more"><button class="btn btn-secondary" id="more" type="button">Show more clubs</button></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="events" class="container section section-tight">
+      <h2 class="section-rule h2-home">Upcoming events</h2>
+      <div class="info-box">Events will load from the events API once it's connected. These rows show the layout.</div>
+      <ul class="event-list" id="event-list"></ul>
+    </section>
+
+    <section id="officers" class="container section section-tight">
+      <div class="section-head">
+        <h2 class="h2-home">For club officers</h2>
+        <a class="link-more" href="#officers">Officer login →</a>
+      </div>
+      <div class="tiles">
+        <div class="tile">
+          <span class="tile-label">QR check-in</span>
+          <p>Generate a code for each event. Members scan it, sign in with WSU SSO, and are counted.</p>
+        </div>
+        <div class="tile">
+          <span class="tile-label">Live headcount</span>
+          <p>See attendance as it happens and track returning members across the term.</p>
+        </div>
+        <div class="tile tile-ok">
+          <span class="tile-label">Status &amp; renewal</span>
+          <p>Active status is verified each term from rules SIL defines, so there's no manual chasing.</p>
+        </div>
+        <div class="tile">
+          <span class="tile-label">Reports &amp; exports</span>
+          <p>Export attendance and engagement to CSV or PDF for funding and billing.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="start" class="cta">
+      <div class="container cta-inner">
+        <div class="cta-copy">
+          <h2 class="cta-title">Don't see your club? Start one.</h2>
+          <p>The whole registration process, step by step, with SIL contacts and required forms in one place.</p>
+          <a href="#start" class="btn btn-white">How to start a club</a>
+        </div>
+        <ol class="cta-steps">
+          <li><span class="step-num">1</span>Gather founding members [minimum per SIL policy]</li>
+          <li><span class="step-num">2</span>Secure a faculty or staff advisor</li>
+          <li><span class="step-num">3</span>Submit your constitution online</li>
+          <li><span class="step-num">4</span>SIL review and approval</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span>Weber State University · Student Involvement &amp; Leadership</span>
+      <span>Questions? [SIL contact email]</span>
+    </div>
+  </footer>
+
+  <dialog id="club-dialog" aria-labelledby="dlg-title">
+    <form method="dialog"><button class="dlg-close" aria-label="Close">
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button></form>
+    <div id="dlg-cover"></div>
+    <div class="dlg-body">
+      <div class="dlg-head">
+        <div class="dlg-logo" id="dlg-logo"></div>
+        <div class="dlg-titles">
+          <span class="card-category" id="dlg-cat"></span>
+          <h2 class="dlg-title" id="dlg-title"></h2>
+          <span id="dlg-status"></span>
+        </div>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn btn-primary">Join club</button>
+        <button type="button" class="btn btn-secondary">Follow updates</button>
+      </div>
+      <h3 class="section-rule h2-detail">About</h3>
+      <p class="dlg-desc" id="dlg-desc"></p>
+      <div class="side-panel">
+        <div class="side-section"><h4 class="side-heading">Meets</h4><p>[day, time, location]</p></div>
+        <div class="side-section"><h4 class="side-heading">Contact</h4><p class="side-link">[club email]</p><p class="side-note">Advisor: [faculty/staff advisor]</p></div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="data/clubs.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
