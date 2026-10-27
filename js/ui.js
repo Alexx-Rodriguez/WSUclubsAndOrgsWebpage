@@ -1,0 +1,404 @@
+// Shared UI used by every page: header, footer, demo notice, sign-in, club dialog,
+// cards, badges, event rows, stat tiles, charts and CSV export. Pages only compose these.
+(function () {
+  const db = window.MockDB;
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  const fmt = {
+    month: new Intl.DateTimeFormat("en-US", { month: "short" }),
+    day: new Intl.DateTimeFormat("en-US", { day: "2-digit" }),
+    when: new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }),
+    time: new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }),
+    date: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }),
+    longDate: new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" }),
+    pct: (n) => (n === null || n === undefined ? "—" : `${Math.round(n * 100)}%`),
+    num: (n) => n.toLocaleString("en-US"),
+  };
+
+  const PHOTO_ICON = (size) =>
+    `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>`;
+  const CLOSE_ICON = `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+  const DOT = `<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="currentColor"/></svg>`;
+
+  /** The uploaded image if there is one, otherwise a labelled placeholder. */
+  function clubImage(club, variant = "card") {
+    const label = variant === "logo" ? "Logo" : variant === "cover" ? "Cover image" : "Club image";
+    const src = variant === "logo" ? club.logoUrl : club.imageUrl;
+    if (src) {
+      const img = el("img", `club-image-${variant}`);
+      img.src = src;
+      img.alt = `${club.name} ${label.toLowerCase()}`;
+      img.style.objectFit = "cover";
+      return img;
+    }
+    const box = el("div", `club-image club-image-${variant}`);
+    box.setAttribute("role", "img");
+    box.setAttribute("aria-label", `${label} placeholder for ${club.name}`);
+    box.innerHTML = PHOTO_ICON(variant === "cover" ? 44 : variant === "logo" ? 26 : 32);
+    box.append(el("span", "club-image-label", label));
+    if (variant === "cover") box.append(el("span", "club-image-note", "Uploaded by club officers"));
+    return box;
+  }
+
+  /** Dot + label, e.g. "● Active · Fall 2026". Club status comes from the rules in data/mock.js. */
+  function badge(tone, text) {
+    const b = el("span", `status status-${tone}`);
+    b.innerHTML = DOT;
+    b.append(text);
+    return b;
+  }
+
+  function statusBadge(club) {
+    const { status, label, detail } = db.clubStatus(club.id);
+    return badge(status === "active" ? "ok" : status === "pilot" ? "warn" : "muted", detail ? `${label} · ${detail}` : label);
+  }
+
+  function tile(label, value, note, tone) {
+    const t = el("div", tone ? `tile tile-${tone}` : "tile");
+    t.append(el("span", "tile-label", label), el("span", "tile-value", value));
+    if (note) t.append(el("span", "tile-note", note));
+    return t;
+  }
+
+  function sectionHead(title, aside) {
+    const head = el("div", "section-head");
+    head.append(el("h2", "h2-detail", title));
+    if (aside) head.append(aside);
+    return head;
+  }
+
+  function clubCard(club) {
+    const card = el("button", "card");
+    card.type = "button";
+    const body = el("div", "card-body");
+    body.append(el("span", "card-category", club.category), el("span", "card-title", club.name));
+    const blurb = el("span", "card-blurb", club.description || "This club hasn't added a description yet.");
+    if (!club.description) blurb.classList.add("missing");
+    const status = el("span", "card-status");
+    status.append(statusBadge(club));
+    body.append(blurb, status);
+    card.append(clubImage(club), body);
+    card.addEventListener("click", () => openClub(club));
+    return card;
+  }
+
+  function clubLink(club) {
+    const link = el("button", "link-inline", club.name);
+    link.type = "button";
+    link.addEventListener("click", () => openClub(club));
+    return link;
+  }
+
+  /** Google Calendar "add event" link: works without our own server. */
+  function googleCalendarUrl(ev) {
+    const stamp = (d) =>
+      `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}00`;
+    const params = new URLSearchParams({
+      action: "TEMPLATE",
+      text: `${ev.title} · ${ev.club.name}`,
+      dates: `${stamp(ev.start)}/${stamp(ev.end)}`,
+      location: `${ev.building} ${ev.room}, Weber State University, Ogden, UT`,
+      details: "Demo event from the WSU Clubs & Organizations mockup.",
+      ctz: "America/Denver",
+    });
+    return `https://calendar.google.com/calendar/render?${params}`;
+  }
+
+  /** Event row. compact = home "coming up" panel; calendar = show the Google Calendar link. */
+  function eventRow(ev, { showClub = true, compact = false, calendar = false } = {}) {
+    const li = el("li", compact ? "event event-compact" : "event");
+    const date = el("div", "event-date");
+    date.append(el("div", "event-month", fmt.month.format(ev.start)), el("div", "event-day", fmt.day.format(ev.start)));
+    const info = el("div", "event-info");
+    const meta = el("span", "event-meta");
+    if (showClub) meta.append(clubLink(ev.club), compact ? el("br") : " · ");
+    meta.append(`${fmt.when.format(ev.start)} · ${ev.building} ${ev.room}`);
+    info.append(el("span", "event-title", ev.title), meta);
+    li.append(date, info);
+    if (calendar) {
+      const add = el("a", "btn btn-neutral btn-sm", "Add to Google Calendar");
+      add.href = googleCalendarUrl(ev);
+      add.target = "_blank";
+      add.rel = "noopener";
+      li.append(add);
+    } else if (!compact) {
+      li.append(el("span", "event-tag", "QR check-in"));
+    }
+    return li;
+  }
+
+  /** Single-series column chart: thin bars, 4px rounded tops, hairline grid, hover tooltip, peak labelled. */
+  function columnChart({ data, title, valueName, height = 220 }) {
+    const figure = el("figure", "chart");
+    figure.append(el("figcaption", "chart-title", title));
+    const plot = el("div", "chart-plot");
+    const tip = el("div", "chart-tip");
+    tip.hidden = true;
+    plot.append(tip);
+    figure.append(plot);
+
+    function draw() {
+      plot.querySelector("svg")?.remove();
+      const width = Math.max(280, plot.clientWidth || 640);
+      const pad = { top: 22, right: 8, bottom: 26, left: 40 };
+      const w = width - pad.left - pad.right;
+      const h = height - pad.top - pad.bottom;
+      const max = Math.max(1, ...data.map((d) => d.value));
+      const raw = max / 3;
+      const mag = 10 ** Math.floor(Math.log10(raw));
+      const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+      const top = Math.ceil(max / step) * step;
+      const y = (v) => pad.top + h - (v / top) * h;
+      const band = w / data.length;
+      const barW = Math.min(24, band * 0.6);
+      const every = Math.ceil((data.length * 44) / w);
+      const peak = data.reduce((best, d, i) => (d.value > data[best].value ? i : best), 0);
+      const compact = (v) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}K` : String(v));
+
+      let svg = `<svg width="${width}" height="${height}" role="img" aria-label="${title}">`;
+      for (let v = 0; v <= top; v += step) {
+        svg += `<line class="chart-grid" x1="${pad.left}" x2="${width - pad.right}" y1="${y(v)}" y2="${y(v)}"/>`;
+        svg += `<text class="chart-axis" x="${pad.left - 8}" y="${y(v) + 4}" text-anchor="end">${compact(v)}</text>`;
+      }
+      data.forEach((d, i) => {
+        const cx = pad.left + band * i + band / 2;
+        const x0 = cx - barW / 2;
+        const y0 = y(d.value);
+        const r = Math.min(4, barW / 2, pad.top + h - y0);
+        const base = pad.top + h;
+        if (d.value > 0) {
+          svg += `<path class="chart-bar" d="M${x0},${base} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + barW - r} Q${x0 + barW},${y0} ${x0 + barW},${y0 + r} V${base} Z"/>`;
+        }
+        if (i === peak) svg += `<text class="chart-value" x="${cx}" y="${y0 - 6}" text-anchor="middle">${fmt.num(d.value)}</text>`;
+        if (i % every === 0) svg += `<text class="chart-axis" x="${cx}" y="${height - 8}" text-anchor="middle">${d.label}</text>`;
+        svg += `<rect class="chart-hit" data-i="${i}" x="${pad.left + band * i}" y="${pad.top}" width="${band}" height="${h}"/>`;
+      });
+      svg += `<line class="chart-baseline" x1="${pad.left}" x2="${width - pad.right}" y1="${pad.top + h}" y2="${pad.top + h}"/></svg>`;
+      plot.insertAdjacentHTML("beforeend", svg);
+
+      plot.querySelectorAll(".chart-hit").forEach((hit) => {
+        hit.addEventListener("mouseenter", () => {
+          const d = data[+hit.dataset.i];
+          tip.replaceChildren(el("strong", "", d.tooltip || d.label), el("span", "", `${fmt.num(d.value)} ${valueName}`));
+          tip.hidden = false;
+          const bx = +hit.getAttribute("x") + +hit.getAttribute("width") / 2;
+          tip.style.left = `${Math.min(Math.max(bx, 70), width - 70)}px`;
+          tip.style.top = `${Math.max(0, y(d.value) - 52)}px`;
+          hit.classList.add("is-hover");
+        });
+        hit.addEventListener("mouseleave", () => {
+          tip.hidden = true;
+          hit.classList.remove("is-hover");
+        });
+      });
+    }
+
+    requestAnimationFrame(draw);
+    let resizeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(draw, 150);
+    });
+    return figure;
+  }
+
+  function downloadCsv(filename, rows) {
+    const cell = (v) => {
+      const s = v === null || v === undefined ? "" : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const blob = new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" });
+    const a = el("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // Header, notice and footer are rendered here so every page shares one copy.
+  function renderChrome(activePage) {
+    const profile = Auth.currentProfile();
+    const header = $("#site-header");
+    header.className = "site-header";
+    const row = el("div", "container header-row");
+    const brand = el("a", "brand");
+    brand.href = "index.html";
+    brand.append(el("span", "brand-name", "Weber State"), el("span", "brand-sub", "Clubs & Organizations"));
+    const nav = el("nav", "nav");
+    nav.setAttribute("aria-label", "Primary");
+    const links = [
+      ["clubs", "index.html#directory", "Find a club"],
+      ["events", "events.html", "Events"],
+      ["start", "index.html#start", "Start a club"],
+    ];
+    if (profile) links.push(["dashboard", "dashboard.html", "Dashboard"]);
+    for (const [key, href, label] of links) {
+      const a = el("a", "", label);
+      a.href = href;
+      if (key === activePage) a.setAttribute("aria-current", "page");
+      nav.append(a);
+    }
+    const account = el("button", "btn-header", profile ? `${profile.user.first} · ${profile.roleLabel.replace(/ \(.*\)/, "")}` : "Sign in");
+    account.type = "button";
+    account.addEventListener("click", openSignIn);
+    nav.append(account);
+    row.append(brand, nav);
+    header.replaceChildren(row);
+
+    const notice = el("div", "demo-notice");
+    notice.setAttribute("role", "note");
+    const inner = el("div", "container");
+    inner.append(el("strong", "", "Demo data. "), "Club names are real; people, events, attendance, roles and reviews are made up for this mockup.");
+    notice.append(inner);
+    header.after(notice);
+
+    const footer = $("#site-footer");
+    footer.className = "site-footer";
+    const frow = el("div", "container footer-row");
+    frow.append(el("span", "", "Weber State University · WSUSA"), el("span", "", "Questions? [WSUSA contact email]"));
+    footer.replaceChildren(frow);
+  }
+
+  function makeDialog(id, labelledBy) {
+    let dlg = document.getElementById(id);
+    if (dlg) return dlg;
+    dlg = el("dialog");
+    dlg.id = id;
+    dlg.setAttribute("aria-labelledby", labelledBy);
+    const close = el("button", "dlg-close");
+    close.type = "button";
+    close.setAttribute("aria-label", "Close");
+    close.innerHTML = CLOSE_ICON;
+    close.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+    dlg.append(close);
+    document.body.append(dlg);
+    return dlg;
+  }
+
+  function openSignIn() {
+    const dlg = makeDialog("signin-dialog", "signin-title");
+    dlg.classList.add("dlg-narrow");
+    const current = Auth.currentProfile();
+    const body = el("div", "dlg-body signin");
+    body.append(el("p", "eyebrow", "Demo sign-in"), el("h2", "dlg-title", "Choose a profile"));
+    body.lastChild.id = "signin-title";
+    body.append(el("p", "dlg-desc", "The real site uses WSU single sign-on. For this mockup, pick who you want to be and see what that role can see."));
+    const list = el("ul", "profile-list");
+    for (const p of db.demoProfiles) {
+      const user = db.getUser(p.userId);
+      const li = el("li");
+      const b = el("button", current?.key === p.key ? "profile-option is-current" : "profile-option");
+      b.type = "button";
+      b.append(el("span", "profile-role", p.roleLabel), el("span", "profile-name", `${user.name} · ${user.email}`), el("span", "profile-summary", p.summary));
+      b.addEventListener("click", () => Auth.signIn(p.key));
+      li.append(b);
+      list.append(li);
+    }
+    body.append(list);
+    if (current) {
+      const out = el("button", "btn btn-secondary", "Sign out");
+      out.type = "button";
+      out.addEventListener("click", Auth.signOut);
+      body.append(out);
+    }
+    dlg.querySelector(".dlg-body")?.remove();
+    dlg.append(body);
+    dlg.showModal();
+  }
+
+  function openClub(club) {
+    const dlg = makeDialog("club-dialog", "dlg-title");
+    const stats = db.clubStats(club.id);
+    const profile = Auth.currentProfile();
+    const mine = profile ? db.membershipsFor(profile.user.id).find((m) => m.clubId === club.id) : null;
+
+    const cover = el("div");
+    cover.append(clubImage(club, "cover"));
+    const body = el("div", "dlg-body");
+    const head = el("div", "dlg-head");
+    const logo = el("div", "dlg-logo");
+    logo.append(clubImage(club, "logo"));
+    const titles = el("div", "dlg-titles");
+    const title = el("h2", "dlg-title", club.name);
+    title.id = "dlg-title";
+    titles.append(el("span", "card-category", club.category), title, statusBadge(club));
+    head.append(logo, titles);
+
+    const actions = el("div", "dlg-actions");
+    const join = el("button", "btn btn-primary", mine ? (mine.status === "pending" ? "Request pending" : `You're a ${mine.roleLabel.toLowerCase()}`) : club.gated ? "Request to join" : "Join club");
+    join.type = "button";
+    join.disabled = Boolean(mine);
+    join.addEventListener("click", () => {
+      if (!profile) return openSignIn();
+      join.textContent = club.gated ? "Request sent (demo)" : "Joined (demo)";
+      join.disabled = true;
+    });
+    const follow = el("button", "btn btn-secondary", "Follow updates");
+    follow.type = "button";
+    actions.append(join, follow);
+    if (profile && Auth.canManageClub(profile.user, club.id)) {
+      const manage = el("a", "btn btn-neutral", "Open in dashboard");
+      manage.href = `dashboard.html?club=${club.id}`;
+      actions.append(manage);
+    }
+
+    const tiles = el("div", "tiles tiles-compact");
+    tiles.append(
+      tile("Members", String(stats.members), stats.pending ? `${stats.pending} pending approval` : null),
+      tile("Active members", String(stats.activeMembers), "Last 31 days or last 2 events"),
+      tile("Avg. attendance", fmt.pct(stats.attendanceRate), stats.avgAttendance === null ? "No events this semester" : `${stats.avgAttendance.toFixed(1)} per event`),
+      tile("Retention", fmt.pct(stats.retention), "Returned from last semester"),
+    );
+
+    const upcoming = db.upcomingEvents({ clubId: club.id, limit: 3 });
+    const events = el("ul", "event-list");
+    events.append(...(upcoming.length ? upcoming.map((ev) => eventRow(ev, { showClub: false, calendar: true })) : [el("li", "event-empty", "No events scheduled yet.")]));
+
+    const m = club.meeting;
+    const WEEKDAYS = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+    const meets = upcoming.length
+      ? `${m.everyWeeks === 2 ? "Every other week, " : ""}${WEEKDAYS[m.weekday]} · ${fmt.time.format(new Date(2026, 0, 1, m.hour))} · ${m.building} ${m.room}`
+      : "No regular meetings scheduled";
+    const leaders = el("ul", "people");
+    leaders.append(
+      ...db.clubLeaders(club.id).map((l) => {
+        const li = el("li", "person");
+        li.append(el("span", "person-name", l.user.name), el("span", "person-role", l.trainingStatus === "pending" ? `${l.roleLabel} · Training pending` : l.roleLabel));
+        return li;
+      }),
+    );
+    const rating = stats.rating === null ? "No reviews yet" : `${stats.rating.toFixed(1)} out of 5 · ${stats.reviewCount} ${stats.reviewCount === 1 ? "review" : "reviews"}`;
+    const side = el("div", "side-panel");
+    for (const [heading, content] of [
+      ["Meets", el("p", "", meets)],
+      ["Leadership", leaders],
+      ["Club details", el("p", "", `${club.type} · ${club.college} · Since ${club.createdAt.getFullYear()} · ${rating}`)],
+      ["Contact", el("p", "side-link", "[club email]")],
+    ]) {
+      const s = el("div", "side-section");
+      s.append(el("h4", "side-heading", heading), content);
+      side.append(s);
+    }
+
+    body.append(head, actions, tiles, el("h3", "section-rule h2-detail", "About"), el("p", "dlg-desc", club.description || "This club hasn't added a description yet."), el("h3", "section-rule h2-detail", "Upcoming events"), events, side);
+    [...dlg.children].forEach((c) => c.classList.contains("dlg-close") || c.remove());
+    dlg.append(cover, body);
+    dlg.showModal();
+    dlg.scrollTop = 0;
+  }
+
+  window.UI = { $, el, fmt, clubImage, badge, statusBadge, tile, sectionHead, clubCard, clubLink, eventRow, googleCalendarUrl, columnChart, downloadCsv, renderChrome, openSignIn, openClub, makeDialog };
+})();

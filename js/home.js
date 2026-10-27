@@ -1,0 +1,127 @@
+const db = window.MockDB;
+const { $, el, fmt, tile, clubCard, eventRow } = UI;
+const clubs = db.clubs;
+const PAGE = 24;
+
+const state = { q: "", category: "All", activeOnly: false, hasDesc: false, shown: PAGE };
+
+function categoryCounts() {
+  const counts = clubs.reduce((m, c) => ((m[c.category] = (m[c.category] || 0) + 1), m), {});
+  return Object.keys(counts)
+    .sort((a, b) => counts[b] - counts[a])
+    .map((name) => ({ name, count: counts[name] }));
+}
+
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  return clubs
+    .filter(
+      (c) =>
+        (state.category === "All" || c.category === state.category) &&
+        (!state.activeOnly || db.clubStatus(c.id).status !== "inactive") &&
+        (!state.hasDesc || c.description) &&
+        (!q || `${c.name} ${c.description} ${c.category} ${c.college}`.toLowerCase().includes(q)),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function setCategory(name) {
+  state.category = name;
+  state.shown = PAGE;
+  renderFilters();
+  render();
+}
+
+function renderComingUp() {
+  $("#coming-up").replaceChildren(...db.upcomingEvents({ limit: 4 }).map((ev) => eventRow(ev, { compact: true })));
+}
+
+function renderGlance() {
+  const o = db.overview();
+  $("#glance-term").textContent = o.term;
+  $("#glance").replaceChildren(
+    tile("Active clubs", String(o.active), `of ${clubs.length} registered`, "ok"),
+    tile("In pilot period", String(o.pilot), "New clubs, active by default"),
+    tile("Check-ins this semester", fmt.num(o.checkIns), "QR check-ins at club events"),
+    tile("Students checking in", fmt.num(o.students), "Attended at least one event"),
+  );
+}
+
+function renderChips() {
+  $("#chips").replaceChildren(
+    ...categoryCounts().map(({ name }) => {
+      const chip = el("button", "chip", name);
+      chip.type = "button";
+      chip.addEventListener("click", () => {
+        setCategory(name);
+        $("#directory").scrollIntoView({ behavior: "smooth" });
+      });
+      return chip;
+    }),
+  );
+}
+
+function renderFilters() {
+  const items = [{ name: "All", count: clubs.length }, ...categoryCounts()];
+  $("#filter-list").replaceChildren(
+    ...items.map(({ name, count }) => {
+      const b = el("button", "filter");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(name === state.category));
+      b.append(el("span", "", name), el("span", "count", String(count)));
+      b.addEventListener("click", () => setCategory(name));
+      return b;
+    }),
+  );
+}
+
+function render() {
+  const list = filtered();
+  $("#grid").replaceChildren(...list.slice(0, state.shown).map(clubCard));
+  $("#result-count").textContent = `${list.length} ${list.length === 1 ? "club" : "clubs"}`;
+  $("#empty").hidden = list.length > 0;
+  $("#more").hidden = list.length <= state.shown;
+}
+
+function setQuery(value) {
+  state.q = value;
+  state.shown = PAGE;
+  render();
+}
+
+UI.renderChrome("clubs");
+document.querySelectorAll("[data-count]").forEach((node) => (node.textContent = clubs.length));
+
+let timer;
+$("#dir-search").addEventListener("input", (e) => {
+  clearTimeout(timer);
+  timer = setTimeout(() => setQuery(e.target.value), 120);
+});
+$("#hero-search").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const value = $("#home-search").value;
+  $("#dir-search").value = value;
+  setQuery(value);
+  $("#directory").scrollIntoView({ behavior: "smooth" });
+});
+$("#active-only").addEventListener("change", (e) => {
+  state.activeOnly = e.target.checked;
+  state.shown = PAGE;
+  render();
+});
+$("#has-desc").addEventListener("change", (e) => {
+  state.hasDesc = e.target.checked;
+  state.shown = PAGE;
+  render();
+});
+$("#more").addEventListener("click", () => {
+  state.shown += PAGE;
+  render();
+});
+$("#try-signin").addEventListener("click", UI.openSignIn);
+
+renderComingUp();
+renderGlance();
+renderChips();
+renderFilters();
+render();

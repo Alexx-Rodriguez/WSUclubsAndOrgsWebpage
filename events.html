@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Events · Weber State Clubs</title>
+  <meta name="description" content="Upcoming events from Weber State clubs and organizations.">
+  <link rel="preload" href="fonts/crimson-pro-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header id="site-header"></header>
+
+  <main id="main">
+    <section class="hero page-band">
+      <div class="container hero-inner">
+        <p class="eyebrow">WSUSA · Events</p>
+        <h1 class="page-title">Events</h1>
+        <p class="hero-lede">Every upcoming club event in one calendar. Add any event to your Google Calendar, and check in with the QR code when you get there.</p>
+      </div>
+    </section>
+
+    <section class="container section">
+      <div class="split">
+        <aside aria-label="Filters" class="sidebar">
+          <div class="field">
+            <label for="ev-search" class="field-label">Search</label>
+            <input id="ev-search" class="input" type="search" placeholder="Event, club, or building" autocomplete="off">
+          </div>
+          <fieldset class="filter-list">
+            <legend class="field-label">When</legend>
+            <div id="range-list"></div>
+          </fieldset>
+          <fieldset class="filter-list">
+            <legend class="field-label">Category</legend>
+            <div id="category-list"></div>
+          </fieldset>
+          <div class="checks" id="mine-wrap" hidden>
+            <label class="check">
+              <input type="checkbox" id="mine-only">
+              Only my clubs
+            </label>
+          </div>
+          <div class="info-box">
+            <strong>Subscribe to a calendar.</strong> Each club will publish a calendar feed you can add to Google Calendar once, so new events show up on their own. [Feed links available when the platform goes live]
+          </div>
+        </aside>
+
+        <section aria-label="Events" class="results">
+          <div class="results-head">
+            <p class="results-count" id="ev-count" aria-live="polite"></p>
+            <span class="results-sort">Soonest first</span>
+          </div>
+          <div id="ev-groups"></div>
+          <div class="empty" id="ev-empty" hidden>No events match. Try a wider date range or another keyword.</div>
+          <div class="more"><button class="btn btn-secondary" id="ev-more" type="button">Show more events</button></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="data/clubs.js"></script>
+  <script src="data/mock.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/events.js"></script>
+</body>
+</html>

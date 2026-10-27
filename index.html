@@ -11,35 +11,37 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-
-  <header class="site-header">
-    <div class="container header-row">
-      <a class="brand" href="#">
-        <span class="brand-name">Weber State</span>
-        <span class="brand-sub">Clubs &amp; Organizations</span>
-      </a>
-      <nav aria-label="Primary" class="nav">
-        <a href="#directory">Find a club</a>
-        <a href="#events">Events</a>
-        <a href="#start">Start a club</a>
-        <a class="btn-header" href="#officers">Officer login</a>
-      </nav>
-    </div>
-  </header>
+  <header id="site-header"></header>
 
   <main id="main">
     <section class="hero">
-      <div class="container hero-inner">
-        <p class="eyebrow">Student Involvement &amp; Leadership</p>
-        <h1 class="hero-title">Find your people at Weber State.</h1>
-        <p class="hero-lede">Every club in one place: browse <span data-count>291</span> student organizations, see when they meet, check in at events with your Wildcat ID, and get updates without hunting through five different pages.</p>
-        <form class="hero-search" role="search" id="hero-search">
-          <label for="home-search" class="sr-only">Search clubs</label>
-          <input id="home-search" class="input input-lg" name="q" type="search" placeholder="Search by club, sport, or interest" autocomplete="off">
-          <button type="submit" class="btn btn-primary btn-lg">Search</button>
-        </form>
-        <div class="chips" id="chips"></div>
+      <div class="container hero-grid">
+        <div class="hero-inner">
+          <p class="eyebrow">WSUSA · Clubs &amp; Organizations</p>
+          <h1 class="hero-title">Find your people at Weber State.</h1>
+          <p class="hero-lede">Every club in one place: browse <span data-count>291</span> student organizations, see when they meet, check in at events with your Wildcat ID, and get updates without hunting through five different pages.</p>
+          <form class="hero-search" role="search" id="hero-search">
+            <label for="home-search" class="sr-only">Search clubs</label>
+            <input id="home-search" class="input input-lg" name="q" type="search" placeholder="Search by club, sport, or interest" autocomplete="off">
+            <button type="submit" class="btn btn-primary btn-lg">Search</button>
+          </form>
+          <div class="chips" id="chips"></div>
+        </div>
+
+        <aside class="coming-up" aria-labelledby="coming-up-title">
+          <h2 class="coming-up-title" id="coming-up-title">Events coming up</h2>
+          <ul class="event-list" id="coming-up"></ul>
+          <a class="link-more" href="events.html">See all events →</a>
+        </aside>
       </div>
+    </section>
+
+    <section class="container section section-tight" aria-labelledby="glance-title">
+      <div class="section-head">
+        <h2 class="h2-home" id="glance-title">This semester at a glance</h2>
+        <span class="results-sort" id="glance-term"></span>
+      </div>
+      <div class="tiles" id="glance"></div>
     </section>
 
     <section id="directory" class="container section">
@@ -56,10 +58,16 @@
             <legend class="field-label">Category</legend>
             <div id="filter-list"></div>
           </fieldset>
-          <label class="check">
-            <input type="checkbox" id="has-desc">
-            Only clubs with a description
-          </label>
+          <div class="checks">
+            <label class="check">
+              <input type="checkbox" id="active-only">
+              Active clubs only
+            </label>
+            <label class="check">
+              <input type="checkbox" id="has-desc">
+              Only clubs with a description
+            </label>
+          </div>
         </aside>
 
         <section aria-label="Results" class="results">
@@ -76,16 +84,10 @@
       </div>
     </section>
 
-    <section id="events" class="container section section-tight">
-      <h2 class="section-rule h2-home">Upcoming events</h2>
-      <div class="info-box">Events will load from the events API once it's connected. These rows show the layout.</div>
-      <ul class="event-list" id="event-list"></ul>
-    </section>
-
     <section id="officers" class="container section section-tight">
       <div class="section-head">
         <h2 class="h2-home">For club officers</h2>
-        <a class="link-more" href="#officers">Officer login →</a>
+        <button class="link-more link-button" type="button" id="try-signin">Try a demo profile →</button>
       </div>
       <div class="tiles">
         <div class="tile">
@@ -98,7 +100,7 @@
         </div>
         <div class="tile tile-ok">
           <span class="tile-label">Status &amp; renewal</span>
-          <p>Active status is verified each term from rules SIL defines, so there's no manual chasing.</p>
+          <p>Status updates itself from attendance: 2+ events last semester and 8+ members, with a pilot period for new clubs.</p>
         </div>
         <div class="tile">
           <span class="tile-label">Reports &amp; exports</span>
@@ -111,54 +113,25 @@
       <div class="container cta-inner">
         <div class="cta-copy">
           <h2 class="cta-title">Don't see your club? Start one.</h2>
-          <p>The whole registration process, step by step, with SIL contacts and required forms in one place.</p>
+          <p>The whole registration process, step by step, with WSUSA contacts and required forms in one place.</p>
           <a href="#start" class="btn btn-white">How to start a club</a>
         </div>
         <ol class="cta-steps">
-          <li><span class="step-num">1</span>Gather founding members [minimum per SIL policy]</li>
+          <li><span class="step-num">1</span>Gather founding members [minimum per WSUSA policy]</li>
           <li><span class="step-num">2</span>Secure a faculty or staff advisor</li>
           <li><span class="step-num">3</span>Submit your constitution online</li>
-          <li><span class="step-num">4</span>SIL review and approval</li>
+          <li><span class="step-num">4</span>WSUSA review and approval</li>
         </ol>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container footer-row">
-      <span>Weber State University · Student Involvement &amp; Leadership</span>
-      <span>Questions? [SIL contact email]</span>
-    </div>
-  </footer>
-
-  <dialog id="club-dialog" aria-labelledby="dlg-title">
-    <form method="dialog"><button class="dlg-close" aria-label="Close">
-      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button></form>
-    <div id="dlg-cover"></div>
-    <div class="dlg-body">
-      <div class="dlg-head">
-        <div class="dlg-logo" id="dlg-logo"></div>
-        <div class="dlg-titles">
-          <span class="card-category" id="dlg-cat"></span>
-          <h2 class="dlg-title" id="dlg-title"></h2>
-          <span id="dlg-status"></span>
-        </div>
-      </div>
-      <div class="dlg-actions">
-        <button type="button" class="btn btn-primary">Join club</button>
-        <button type="button" class="btn btn-secondary">Follow updates</button>
-      </div>
-      <h3 class="section-rule h2-detail">About</h3>
-      <p class="dlg-desc" id="dlg-desc"></p>
-      <div class="side-panel">
-        <div class="side-section"><h4 class="side-heading">Meets</h4><p>[day, time, location]</p></div>
-        <div class="side-section"><h4 class="side-heading">Contact</h4><p class="side-link">[club email]</p><p class="side-note">Advisor: [faculty/staff advisor]</p></div>
-      </div>
-    </div>
-  </dialog>
+  <footer id="site-footer"></footer>
 
   <script src="data/clubs.js"></script>
-  <script src="app.js"></script>
+  <script src="data/mock.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/home.js"></script>
 </body>
 </html>
