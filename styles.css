@@ -517,3 +517,12 @@ dialog.dlg-narrow { max-width: 560px; }
 .hub-form > .field { width: 100%; }
 .hub-form .check { width: 100%; border-top: 0; padding-top: 0; }
 .dash-section > .btn { align-self: flex-start; }
+
+/* Dashboard: "Clubs you lead" cards and view-only club reports */
+.lead-name { font-family: var(--font-serif); font-size: 24px; font-weight: 600; line-height: 1.15; }
+.club-switch .report-picker { width: 460px; max-width: 100%; }
+.report-body { display: flex; flex-direction: column; gap: 20px; }
+.report-head { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.report-head .h3-sub { font-size: 28px; }
+.data-table .row-actions { flex-wrap: nowrap; }
+.assign-result:empty { display: none; }

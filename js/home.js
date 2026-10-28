@@ -1,7 +1,7 @@
 const db = window.MockDB;
 const { $, el, fmt, tile, clubCard, eventRow } = UI;
 const clubs = db.clubs;
-const PAGE = 24;
+const PAGE = 12;
 
 const state = { q: "", category: "All", activeOnly: false, hasDesc: false, shown: PAGE };
 

@@ -36,6 +36,19 @@ brand or ink backgrounds.
 | `--color-warn` | `#8A4B00` | "Pilot period" / needs-attention status |
 | `--color-footer-text` | `#D9D3DE` | Footer text on the ink background |
 
+## Themes and text size
+
+Users pick Light, Dark or High contrast, and a text size (90/100/125/150%), from the header "Display" menu.
+`js/prefs.js` sets `data-theme` and `data-text` on `<html>`; the token values for each theme are defined in
+`styles.css`. Rules:
+
+- Purple **text** (links, eyebrows, dates) uses `--color-brand-text`; purple **fills** (buttons, bars, top borders)
+  use `--color-brand`. Dark mode lightens the text token and the fill token separately.
+- The footer uses `--color-footer-bg`, never `--color-ink` (ink turns light in dark mode).
+- Any new color pair must meet WCAG AA in all three themes: 4.5:1 for text, 3:1 for fills and input borders.
+  Known gap: the light theme's `--color-line-strong` input border is 1.68:1, below 3:1.
+- No read-aloud and no color-blindness filters (decided). Never use color alone to carry meaning.
+
 ## Typography
 
 Fonts are self-hosted in `fonts/` (no Google Fonts or other CDN calls) and loaded
@@ -125,4 +138,7 @@ with `@font-face` at the top of `styles.css`.
 - `js/auth.js`: demo sign-in and the permission ladder (the only place permissions are defined)
 - `index.html` + `js/home.js`: hero with search and "Events coming up", chips, sidebar directory, CTA band
 - `events.html` + `js/events.js`: page title band, sidebar filters, events grouped by day
-- `dashboard.html` + `js/dashboard.js`: role-based sections, data tables, charts, settings form
+- `dashboard.html` + `js/dashboard.js`: personal view, leader link cards, advisor/admin view-only club reports, settings form
+- `officer.html` + `js/officer.js`: Officer Hub (student leaders only), forms, Google demo screens, print/PDF
+- `js/club-report.js`: club overview tiles + chart, attendance table, leadership table, attendance CSV (shared by hub and reports)
+- `js/store.js` / `js/prefs.js`: demo storage and display preferences

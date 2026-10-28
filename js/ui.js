@@ -505,10 +505,14 @@
     const follow = el("button", "btn btn-secondary", "Follow updates");
     follow.type = "button";
     actions.append(join, follow);
-    if (profile && Auth.canManageClub(profile.user, club.id)) {
+    if (profile && Auth.canUseOfficerHub(profile.user, club.id)) {
       const manage = el("a", "btn btn-neutral", "Open in Officer Hub");
       manage.href = `officer.html?club=${club.id}`;
       actions.append(manage);
+    } else if (profile && Auth.canViewClubReports(profile.user)) {
+      const report = el("a", "btn btn-neutral", "View club report");
+      report.href = `dashboard.html?club=${club.id}#club-report`;
+      actions.append(report);
     }
 
     const tiles = el("div", "tiles tiles-compact");

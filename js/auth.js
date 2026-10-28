@@ -3,56 +3,82 @@
 (function () {
   const db = window.MockDB;
 
-  // Club-level roles, lowest to highest. Each role includes everything the roles before it can do.
-  const CLUB_ROLES = ["member", "officer", "vp", "president", "advisor"];
+  // Student roles inside a club, lowest to highest. Each role includes everything before it.
+  // Running a club (the Officer Hub) belongs to student leaders: officer and up.
+  const CLUB_ROLES = ["member", "officer", "vp", "president"];
   const CLUB_CAPABILITIES = {
     member: ["Join clubs and subscribe to calendars", "Check in at events", "See your own attendance", "Review clubs after 3 events"],
-    officer: ["See club attendance analytics", "Run QR check-in at events", "Create and edit events", "Export attendance (CSV)"],
+    officer: ["Use the Officer Hub for your club", "Run QR check-in at events", "Create events and post announcements", "Export attendance (CSV and PDF)"],
     vp: ["Approve membership requests", "Edit the club profile", "Assign officer roles"],
     president: ["Hand off the presidency", "Retire the club"],
-    advisor: [],
   };
-  // Advisors have full permissions over their clubs; VPs have everything except the president's two.
-  const PLATFORM_CAPABILITIES = {
-    admin: ["See analytics for every club", "Approve new clubs and funding", "Export university-wide reports", "Set officer training requirements"],
+
+  // Oversight roles: they watch over clubs but don't run them, so no Officer Hub.
+  const OVERSIGHT_CAPABILITIES = {
+    advisor: ["See a view-only report for every club, active or not", "Assign a new president for clubs you advise", "Download attendance for clubs you advise (CSV)"],
+    admin: ["See a view-only report for every club, active or not", "Download any club's attendance (CSV)", "See university-wide analytics", "Approve new clubs and funding", "Set officer training requirements"],
     system_admin: ["Change platform-wide settings and rules", "Turn features on and off", "Add administrators"],
   };
+  const NO_HUB = "Use the Officer Hub (student leaders only)";
 
   function capabilitiesFor(clubRole) {
-    const upTo = CLUB_ROLES.slice(0, CLUB_ROLES.indexOf(clubRole) + 1);
-    return upTo.flatMap((r) => CLUB_CAPABILITIES[r]);
+    return CLUB_ROLES.slice(0, CLUB_ROLES.indexOf(clubRole) + 1).flatMap((r) => CLUB_CAPABILITIES[r]);
   }
 
-  /** Everything a club role can't do yet, so the dashboard can show what's locked. */
+  /** What a student's role can't do yet, so the dashboard can show what's locked. */
   function lockedFor(clubRole) {
-    const above = CLUB_ROLES.slice(CLUB_ROLES.indexOf(clubRole) + 1);
-    return above.flatMap((r) => CLUB_CAPABILITIES[r]);
+    return CLUB_ROLES.slice(CLUB_ROLES.indexOf(clubRole) + 1).flatMap((r) => CLUB_CAPABILITIES[r]);
   }
 
-  function platformCapabilities(userRole) {
-    if (userRole === "system_admin") return [...PLATFORM_CAPABILITIES.admin, ...PLATFORM_CAPABILITIES.system_admin];
-    return userRole === "admin" ? PLATFORM_CAPABILITIES.admin : [];
+  /** Capabilities and locks for advisors and admins. */
+  function oversightPermissions(userRole) {
+    if (userRole === "advisor") return { can: OVERSIGHT_CAPABILITIES.advisor, locked: [NO_HUB, "Download attendance for clubs you don't advise"] };
+    if (userRole === "admin") return { can: OVERSIGHT_CAPABILITIES.admin, locked: [NO_HUB, ...OVERSIGHT_CAPABILITIES.system_admin] };
+    if (userRole === "system_admin") return { can: [...OVERSIGHT_CAPABILITIES.admin, ...OVERSIGHT_CAPABILITIES.system_admin], locked: [NO_HUB] };
+    return null;
   }
 
-  /** The highest club role a person holds in a club, or null. */
+  /** A student's highest role in a club, or null. Advisor links are not club roles. */
   function clubRole(userId, clubId) {
-    const roles = db.membershipsFor(userId).filter((m) => m.clubId === clubId && m.status === "active").map((m) => m.role);
+    const roles = db
+      .membershipsFor(userId)
+      .filter((m) => m.clubId === clubId && m.status === "active" && CLUB_ROLES.includes(m.role))
+      .map((m) => m.role);
     return roles.sort((a, b) => CLUB_ROLES.indexOf(b) - CLUB_ROLES.indexOf(a))[0] || null;
   }
 
-  /** Can this person manage (see analytics for) this club? Officers and up, plus admins. */
-  function canManageClub(user, clubId) {
-    if (user.role === "admin" || user.role === "system_admin") return true;
-    const role = clubRole(user.id, clubId);
-    return role !== null && role !== "member";
-  }
-
-  /** Clubs this person leads (officer and up). Admins oversee every club but lead none. */
+  /** Clubs this person leads as a student (officer and up): the clubs they can open in the Officer Hub. */
   function ledClubIds(userId) {
     return db
       .membershipsFor(userId)
-      .filter((m) => m.status === "active" && m.role !== "member")
+      .filter((m) => m.status === "active" && ["officer", "vp", "president"].includes(m.role))
       .map((m) => m.clubId);
+  }
+
+  function canUseOfficerHub(user, clubId) {
+    return ledClubIds(user.id).includes(clubId);
+  }
+
+  /** Advisors and admins can read a view-only report for any club. */
+  function canViewClubReports(user) {
+    return ["advisor", "admin", "system_admin"].includes(user.role);
+  }
+
+  function advisedClubIds(userId) {
+    return db
+      .membershipsFor(userId)
+      .filter((m) => m.status === "active" && m.role === "advisor")
+      .map((m) => m.clubId);
+  }
+
+  /** Advisors can assign a new president for the clubs they advise. */
+  function canAssignPresident(user, clubId) {
+    return user.role === "advisor" && advisedClubIds(user.id).includes(clubId);
+  }
+
+  /** Admins can download any club's attendance; advisors only for the clubs they advise. */
+  function canExportClub(user, clubId) {
+    return user.role === "admin" || user.role === "system_admin" || advisedClubIds(user.id).includes(clubId);
   }
 
   function currentProfile() {
@@ -73,5 +99,20 @@
     location.href = "index.html";
   }
 
-  window.Auth = { CLUB_ROLES, capabilitiesFor, lockedFor, platformCapabilities, clubRole, canManageClub, ledClubIds, currentProfile, signIn, signOut };
+  window.Auth = {
+    CLUB_ROLES,
+    capabilitiesFor,
+    lockedFor,
+    oversightPermissions,
+    clubRole,
+    ledClubIds,
+    advisedClubIds,
+    canUseOfficerHub,
+    canViewClubReports,
+    canAssignPresident,
+    canExportClub,
+    currentProfile,
+    signIn,
+    signOut,
+  };
 })();

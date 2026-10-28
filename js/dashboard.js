@@ -1,56 +1,9 @@
 // Role-based dashboard. Which sections appear is decided by the signed-in demo profile and js/auth.js.
 const db = window.MockDB;
-const { $, el, fmt, tile, badge, statusBadge, sectionHead, clubLink, eventRow, columnChart, downloadCsv } = UI;
+const { $, el, fmt, tile, badge, statusBadge, clubLink, eventRow, columnChart, downloadCsv, section, tiles, button, table } = UI;
 
 const profile = Auth.currentProfile();
 const main = $("#main");
-const isAdmin = profile && (profile.user.role === "admin" || profile.user.role === "system_admin");
-const ATTENDED = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6" fill="currentColor"/></svg>`;
-const MISSED = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`;
-
-function section(title, aside) {
-  const s = el("section", "container dash-section");
-  s.append(sectionHead(title, aside));
-  return s;
-}
-
-function tiles(...items) {
-  const t = el("div", "tiles");
-  t.append(...items);
-  return t;
-}
-
-/** Plain data table. columns: [{ label, num?, render(row) -> Node|string }] */
-function table(columns, rows, { caption } = {}) {
-  const wrap = el("div", "table-wrap");
-  const t = el("table", "data-table");
-  if (caption) t.append(el("caption", "sr-only", caption));
-  const head = el("tr");
-  head.append(...columns.map((c) => el("th", c.num ? "num" : "", c.label)));
-  const thead = el("thead");
-  thead.append(head);
-  const tbody = el("tbody");
-  for (const row of rows) {
-    const tr = el("tr");
-    for (const c of columns) {
-      const td = el("td", c.num ? "num" : "");
-      const v = c.render(row);
-      td.append(v instanceof Node ? v : document.createTextNode(v ?? ""));
-      tr.append(td);
-    }
-    tbody.append(tr);
-  }
-  t.append(thead, tbody);
-  wrap.append(t);
-  return wrap;
-}
-
-function button(label, cls, onClick) {
-  const b = el("button", `btn ${cls}`, label);
-  b.type = "button";
-  if (onClick) b.addEventListener("click", onClick);
-  return b;
-}
 
 // ---------- Page band ----------
 function pageBand() {
@@ -138,247 +91,155 @@ function studentSection() {
   return [s, evSection, hist];
 }
 
-// ---------- Club leaders: analytics for one club ----------
-function managedClubIds() {
-  if (isAdmin) return db.clubs.map((c) => c.id);
-  return db
-    .membershipsFor(profile.user.id)
-    .filter((m) => m.status === "active" && m.role !== "member")
-    .map((m) => m.clubId);
+// ---------- Student leaders: link to the Officer Hub ----------
+function leaderSection() {
+  const led = Auth.ledClubIds(profile.user.id);
+  if (!led.length) return null;
+  const s = section("Clubs you lead");
+  const grid = el("div", "tiles");
+  for (const id of led) {
+    const club = db.getClub(id);
+    const stats = db.clubStats(id);
+    const role = db.membershipsFor(profile.user.id).find((m) => m.clubId === id && m.status === "active" && m.role !== "member");
+    const card = el("div", "tile");
+    card.append(el("span", "tile-label", role.roleLabel), el("span", "lead-name", club.name), statusBadge(club));
+    card.append(el("span", "tile-note", `${stats.members} members · ${stats.activeMembers} active · ${stats.pending} pending`));
+    const go = el("a", "btn btn-primary btn-sm align-start", "Open Officer Hub");
+    go.href = `officer.html?club=${id}`;
+    card.append(go);
+    grid.append(card);
+  }
+  s.append(grid);
+  return s;
 }
 
-function clubSection(clubId, { allowSwitch }) {
-  const club = db.getClub(clubId);
-  const role = isAdmin ? "advisor" : Auth.clubRole(profile.user.id, clubId);
-  const canApprove = Auth.CLUB_ROLES.indexOf(role) >= Auth.CLUB_ROLES.indexOf("vp");
-  const isTop = role === "president" || role === "advisor";
-  const stats = db.clubStats(clubId);
-  const wrap = el("div", "club-dash");
+// ---------- Advisors and admins: view-only club reports for any club ----------
+function clubReportSection(initialId) {
+  const s = section("Club reports");
+  s.id = "club-report";
+  s.append(el("p", "info-box", "View-only. Student leaders run their club from the Officer Hub; you can see every club's numbers here, active or not."));
 
-  let aside = null;
-  if (allowSwitch) {
-    const ids = managedClubIds();
-    if (ids.length > 1 && !isAdmin) {
-      aside = el("label", "club-switch");
-      aside.append(el("span", "field-label", "Club"));
-      const select = el("select", "input");
-      for (const id of ids) {
-        const opt = el("option", "", db.getClub(id).name);
-        opt.value = id;
-        opt.selected = id === clubId;
-        select.append(opt);
-      }
-      select.addEventListener("change", () => {
-        const next = clubSection(Number(select.value), { allowSwitch: true });
-        wrap.replaceWith(next);
-        history.replaceState(null, "", `?club=${select.value}`);
-      });
-      aside.append(select);
-    }
-  }
-
-  const s = section(`Managing: ${club.name}`, aside);
-  const meta = el("div", "club-meta");
-  const yourRole = isAdmin ? "WSUSA oversight" : db.membershipsFor(profile.user.id).find((m) => m.clubId === clubId && m.status === "active" && m.role === role).roleLabel;
-  meta.append(statusBadge(club), el("span", "muted-text", `Your role: ${yourRole}`));
-  const actions = el("div", "dlg-actions");
-  actions.append(
-    button("Start QR check-in", "btn-primary", () => openCheckIn(club)),
-    button("Export attendance (CSV)", "btn-secondary", () => exportAttendance(club)),
-    button("View public page", "btn-neutral", () => UI.openClub(club)),
-  );
-  s.append(meta, actions);
-
-  s.append(
-    tiles(
-      tile("Members", String(stats.members), stats.pending ? `${stats.pending} pending approval` : "Registered members"),
-      tile("Active members", String(stats.activeMembers), "Last 31 days or last 2 events", "ok"),
-      tile("Avg. attendance", fmt.pct(stats.attendanceRate), stats.avgAttendance === null ? "No events this semester" : `${stats.avgAttendance.toFixed(1)} per event`),
-      tile("Retention", fmt.pct(stats.retention), "Came back from last semester"),
-    ),
-  );
-
-  const perEvent = db.eventAttendance(clubId);
-  if (perEvent.length) {
-    s.append(
-      columnChart({
-        title: `Attendance by event, ${db.currentTerm()?.name ?? "this semester"}`,
-        valueName: "checked in",
-        data: perEvent.map(({ event, count }) => ({ label: fmt.date.format(event.start), tooltip: `${event.title} · ${fmt.date.format(event.start)}`, value: count })),
-      }),
-    );
-  }
-
-  // Attendance table: roster × last 8 events
-  const matrix = db.attendanceMatrix(clubId, 8);
-  const att = el("div", "subsection");
-  att.append(el("h3", "h3-sub", "Attendance, last 8 events"));
-  const LIMIT = 12;
-  let showAll = false;
-  const holder = el("div");
-  const toggle = button("", "btn-neutral btn-sm");
-  function drawMatrix() {
-    const rows = showAll ? matrix.rows : matrix.rows.slice(0, LIMIT);
-    holder.replaceChildren(
-      table(
-        [
-          { label: "Member", render: (r) => r.user.name },
-          { label: "Role", render: (r) => r.roleLabel },
-          ...matrix.events.map((e, i) => ({
-            label: fmt.date.format(e.start),
-            num: true,
-            render: (r) => {
-              const mark = el("span", r.marks[i] ? "mark mark-yes" : "mark mark-no");
-              mark.innerHTML = r.marks[i] ? ATTENDED : MISSED;
-              mark.append(el("span", "sr-only", r.marks[i] ? "Attended" : "Missed"));
-              return mark;
-            },
-          })),
-          { label: "Status", render: (r) => badge(r.active ? "ok" : "muted", r.active ? "Active" : "Not active") },
-        ],
-        rows,
-        { caption: `Attendance for ${club.name}` },
-      ),
-    );
-    toggle.textContent = showAll ? "Show fewer" : `Show all ${matrix.rows.length} members`;
-    toggle.hidden = matrix.rows.length <= LIMIT;
-  }
-  toggle.addEventListener("click", () => {
-    showAll = !showAll;
-    drawMatrix();
-  });
-  drawMatrix();
-  att.append(holder, toggle);
-  s.append(att);
-
-  // Membership requests
-  const pending = db.pendingMembers(clubId);
-  const req = el("div", "subsection");
-  req.append(el("h3", "h3-sub", `Membership requests (${pending.length})`));
-  if (!pending.length) {
-    req.append(el("p", "muted-text", club.gated ? "No requests waiting." : "This club doesn't require approval to join."));
+  const advised = Auth.advisedClubIds(profile.user.id);
+  const picker = el("select", "input report-picker");
+  picker.id = "report-club";
+  const option = (c) => {
+    const o = el("option", "", `${c.name}${db.clubStatus(c.id).status === "active" ? "" : ` (${db.clubStatus(c.id).label})`}`);
+    o.value = c.id;
+    return o;
+  };
+  const byName = [...db.clubs].sort((a, b) => a.name.localeCompare(b.name));
+  if (advised.length) {
+    const mine = el("optgroup");
+    mine.label = "Clubs you advise";
+    mine.append(...advised.map((id) => option(db.getClub(id))));
+    const all = el("optgroup");
+    all.label = "All clubs";
+    all.append(...byName.map(option));
+    picker.append(mine, all);
   } else {
-    if (!canApprove) req.append(el("p", "info-box", "Only the VP, president or faculty advisor can approve requests. You can see who's waiting."));
-    req.append(
-      table(
-        [
-          { label: "Student", render: (m) => m.user.name },
-          { label: "Requested", render: (m) => fmt.date.format(m.start) },
-          {
-            label: "Decision",
-            render: (m) => {
-              const box = el("span", "row-actions");
-              const yes = button("Approve", "btn-primary btn-sm", () => (box.textContent = "Approved (demo)"));
-              const no = button("Decline", "btn-neutral btn-sm", () => (box.textContent = "Declined (demo)"));
-              yes.disabled = no.disabled = !canApprove;
-              box.append(yes, no);
-              return box;
-            },
-          },
-        ],
-        pending,
-        { caption: "Membership requests" },
-      ),
-    );
+    picker.append(...byName.map(option));
   }
-  s.append(req);
+  const label = el("label", "club-switch");
+  label.htmlFor = "report-club";
+  label.append(el("span", "field-label", "Club"), picker);
+  const body = el("div", "report-body");
+  s.append(label, body);
 
-  // Leadership and training
-  const lead = el("div", "subsection");
-  lead.append(el("h3", "h3-sub", "Leadership & training"));
-  lead.append(
-    table(
-      [
-        { label: "Name", render: (l) => l.user.name },
-        { label: "Role", render: (l) => l.roleLabel },
-        {
-          label: "Officer training",
-          render: (l) =>
-            l.role === "advisor" ? el("span", "muted-text", "Not required") : l.trainingStatus === "pending" ? badge("warn", `Pending · due ${fmt.date.format(l.trainingDue)}`) : badge("ok", "Complete"),
-        },
-      ],
-      db.clubLeaders(clubId),
-      { caption: "Leadership" },
-    ),
-  );
-  const handoff = button("Hand off the presidency", "btn-secondary", () => {
-    handoff.textContent = "Hand-off started (demo)";
-    handoff.disabled = true;
+  function show(id) {
+    const club = db.getClub(id);
+    picker.value = String(id);
+    const head = el("div", "report-head");
+    const advisor = db.clubLeaders(id).find((l) => l.role === "advisor");
+    head.append(el("h3", "h3-sub", club.name), statusBadge(club), el("span", "muted-text", `${club.type} · ${club.college} · Advisor: ${advisor ? advisor.user.name : "[none assigned]"}`));
+    const actions = el("div", "dlg-actions");
+    actions.append(button("View public page", "btn-neutral btn-sm", () => UI.openClub(club)));
+    if (Auth.canExportClub(profile.user, id)) actions.append(button("Download attendance (CSV)", "btn-secondary btn-sm", () => ClubReport.exportAttendance(club)));
+    if (Auth.canAssignPresident(profile.user, id)) actions.append(button("Assign a new president", "btn-primary btn-sm", () => openAssignPresident(club)));
+    const lead = el("div", "subsection");
+    lead.append(el("h3", "h3-sub", "Leadership & training"), ClubReport.leadership(club));
+    body.replaceChildren(head, actions, ...ClubReport.overview(club), ClubReport.attendance(club), lead);
+  }
+  picker.addEventListener("change", () => {
+    show(Number(picker.value));
+    history.replaceState(null, "", `?club=${picker.value}#club-report`);
   });
-  if (isTop) lead.append(handoff);
-  else lead.append(el("p", "muted-text", "Only the president or faculty advisor can hand off the presidency."));
-  s.append(lead);
-
-  wrap.append(s);
-  return wrap;
+  show(initialId);
+  return { section: s, show };
 }
 
-function exportAttendance(club) {
-  const { events, rows } = db.attendanceMatrix(club.id, 50);
-  const header = ["Member", "Email", "Role", "Active", ...events.map((e) => `${fmt.date.format(e.start)} ${e.title}`)];
-  const body = rows.map((r) => [r.user.name, r.user.email, r.roleLabel, r.active ? "Yes" : "No", ...r.marks.map((m) => (m ? 1 : 0))]);
-  downloadCsv(`${club.name.replace(/[^a-z0-9]+/gi, "-")}-attendance.csv`, [header, ...body]);
+function presidentOf(clubId) {
+  return db.clubLeaders(clubId).find((l) => l.role === "president") || null;
 }
 
-// Simulated live check-in: the QR stays the same for the event (rotating codes are on hold).
-function openCheckIn(club) {
-  const dlg = UI.makeDialog("checkin-dialog", "checkin-title");
+/** Advisors only: pick any active student member of the club as its new president. Demo: not saved. */
+function openAssignPresident(club) {
+  const dlg = UI.makeDialog("assign-dialog", "assign-title");
+  dlg.classList.add("dlg-narrow");
   [...dlg.children].forEach((c) => c.classList.contains("dlg-close") || c.remove());
-  const next = db.upcomingEvents({ clubId: club.id, limit: 1 })[0];
   const body = el("div", "dlg-body");
-  const title = el("h2", "dlg-title", next ? next.title : "Club meeting");
-  title.id = "checkin-title";
-  body.append(el("p", "eyebrow", "Live check-in · demo"), title, el("p", "muted-text", next ? `${club.name} · ${fmt.when.format(next.start)} · ${next.building} ${next.room}` : club.name));
-
-  const grid = el("div", "checkin-grid");
-  const qr = el("div", "club-image qr-box");
-  qr.setAttribute("role", "img");
-  qr.setAttribute("aria-label", "QR code placeholder for this event");
-  qr.innerHTML = `<svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"/></svg>`;
-  qr.append(el("span", "club-image-label", "QR code for this event"), el("span", "club-image-note", "Students scan it with their phone camera"));
-
-  const live = el("div", "checkin-live");
-  const count = el("span", "tile-value checkin-count", "0");
-  live.append(el("span", "tile-label", "Checked in"), count);
-  const list = el("ul", "checkin-list");
-  live.append(list, el("p", "muted-text", "Signed in with WSU · one check-in per student · open only during the event. Remove anyone who shouldn't be counted."));
-  grid.append(qr, live);
-  body.append(grid);
-  dlg.append(body);
-
-  const arriving = db.attendanceMatrix(club.id, 8).rows.filter((r) => r.attended > 0);
-  let i = 0;
-  let n = 0;
-  const timer = setInterval(() => {
-    if (i >= arriving.length || !dlg.open) return clearInterval(timer);
-    const r = arriving[i++];
-    const li = el("li", "checkin-row");
-    li.append(el("span", "person-name", r.user.name), el("span", "muted-text", fmt.time.format(new Date())));
-    const remove = button("Remove", "btn-neutral btn-sm", () => {
-      li.remove();
-      count.textContent = String(--n);
+  const title = el("h2", "dlg-title", "Assign a new president");
+  title.id = "assign-title";
+  const current = presidentOf(club.id);
+  body.append(el("p", "eyebrow", club.name), title, el("p", "dlg-desc", current ? `Current president: ${current.user.name}. They'll become a regular member and stay in the club's role history.` : "This club has no president right now."));
+  const candidates = db
+    .attendanceMatrix(club.id, 8)
+    .rows.filter((r) => !current || r.user.id !== current.user.id)
+    .sort((a, b) => a.user.name.localeCompare(b.user.name));
+  if (!candidates.length) {
+    body.append(el("p", "info-box", "This club has no other registered members to choose from."));
+  } else {
+    const pick = el("select", "input");
+    pick.id = "assign-pick";
+    for (const r of candidates) {
+      const o = el("option", "", `${r.user.name} · ${r.roleLabel}${r.active ? "" : " · not active"}`);
+      o.value = r.user.id;
+      pick.append(o);
+    }
+    const f = el("label", "field");
+    f.htmlFor = "assign-pick";
+    f.append(el("span", "field-label", "New president"), pick);
+    const result = el("p", "assign-result");
+    result.setAttribute("role", "status");
+    const confirm = button("Make president", "btn-primary align-start", () => {
+      const chosen = db.getUser(pick.value);
+      result.replaceChildren(badge("ok", `${chosen.name} is now president of ${club.name} (demo: not saved)`));
+      confirm.disabled = true;
+      pick.disabled = true;
     });
-    li.append(remove);
-    list.prepend(li);
-    count.textContent = String(++n);
-  }, 900);
-  dlg.addEventListener("close", () => clearInterval(timer), { once: true });
+    body.append(f, confirm, result);
+  }
+  dlg.append(body);
   dlg.showModal();
 }
 
 // ---------- Advisor: clubs you advise ----------
-function advisorSection() {
-  const advised = db.membershipsFor(profile.user.id).filter((m) => m.role === "advisor");
+function advisorSection(report) {
+  const advised = Auth.advisedClubIds(profile.user.id).map((id) => db.getClub(id));
   const s = section("Clubs you advise");
   s.append(
     table(
       [
-        { label: "Club", render: (m) => clubLink(m.club) },
-        { label: "Status", render: (m) => statusBadge(m.club) },
-        { label: "Members", num: true, render: (m) => String(db.clubStats(m.clubId).members) },
-        { label: "Active", num: true, render: (m) => String(db.clubStats(m.clubId).activeMembers) },
-        { label: "Avg. attendance", num: true, render: (m) => fmt.pct(db.clubStats(m.clubId).attendanceRate) },
-        { label: "Training pending", num: true, render: (m) => String(db.clubLeaders(m.clubId).filter((l) => l.trainingStatus === "pending").length) },
+        { label: "Club", render: (c) => clubLink(c) },
+        { label: "Status", render: (c) => statusBadge(c) },
+        { label: "President", render: (c) => presidentOf(c.id)?.user.name ?? badge("warn", "None") },
+        { label: "Members", num: true, render: (c) => String(db.clubStats(c.id).members) },
+        { label: "Active", num: true, render: (c) => String(db.clubStats(c.id).activeMembers) },
+        { label: "Avg. attendance", num: true, render: (c) => fmt.pct(db.clubStats(c.id).attendanceRate) },
+        { label: "Training pending", num: true, render: (c) => String(db.clubLeaders(c.id).filter((l) => l.trainingStatus === "pending").length) },
+        {
+          label: "Report",
+          render: (c) => {
+            const box = el("span", "row-actions");
+            // Assigning a president lives in the club's report, next to its leadership table.
+            const open = button("Report", "btn-neutral btn-sm", () => {
+              report.show(c.id);
+              report.section.scrollIntoView({ behavior: "smooth" });
+            });
+            open.setAttribute("aria-label", `Open the report for ${c.name}`);
+            box.append(open);
+            return box;
+          },
+        },
       ],
       advised,
       { caption: "Clubs you advise" },
@@ -436,10 +297,10 @@ function adminSections() {
   );
   att.append(cols);
 
-  return [s, att, allClubsSection()];
+  return [s, att];
 }
 
-function allClubsSection() {
+function allClubsSection(report) {
   const STATUS_ORDER = { active: 0, pilot: 1, inactive: 2 };
   const rows = db.clubs.map((c) => {
     const st = db.clubStats(c.id);
@@ -454,6 +315,22 @@ function allClubsSection() {
     { key: "attendance", label: "Avg. attendance", num: true, sort: (r) => r.attendanceRate ?? -1, render: (r) => fmt.pct(r.attendanceRate) },
     { key: "retention", label: "Retention", num: true, sort: (r) => r.retention ?? -1, render: (r) => fmt.pct(r.retention) },
     { key: "rating", label: "Rating", num: true, sort: (r) => r.rating ?? -1, render: (r) => (r.rating === null ? "—" : r.rating.toFixed(1)) },
+    {
+      key: "actions",
+      label: "Club data",
+      render: (r) => {
+        const box = el("span", "row-actions");
+        box.append(
+          button("Report", "btn-neutral btn-sm", () => {
+            report.show(r.club.id);
+            report.section.scrollIntoView({ behavior: "smooth" });
+          }),
+          button("CSV", "btn-neutral btn-sm", () => ClubReport.exportAttendance(r.club)),
+        );
+        box.lastChild.setAttribute("aria-label", `Download attendance for ${r.club.name} (CSV)`);
+        return box;
+      },
+    },
   ];
   const state = { key: "members", dir: -1, q: "", shown: 25 };
 
@@ -491,6 +368,7 @@ function allClubsSection() {
     // Sortable headers
     t.querySelectorAll("th").forEach((th, i) => {
       const c = COLUMNS[i];
+      if (!c.sort) return;
       const b = el("button", "th-sort", c.label);
       b.type = "button";
       const on = c.key === state.key;
@@ -575,13 +453,11 @@ function permissionsSection() {
   const s = section("What your role can do");
   let can = [];
   let locked = [];
-  if (profile.user.role === "system_admin") {
-    can = Auth.platformCapabilities("system_admin");
-  } else if (profile.user.role === "admin") {
-    can = Auth.platformCapabilities("admin");
-    locked = Auth.platformCapabilities("system_admin").filter((x) => !can.includes(x));
+  const oversight = Auth.oversightPermissions(profile.user.role);
+  if (oversight) {
+    ({ can, locked } = oversight);
   } else {
-    const roles = db.membershipsFor(profile.user.id).filter((m) => m.status === "active").map((m) => m.role);
+    const roles = db.membershipsFor(profile.user.id).filter((m) => m.status === "active" && Auth.CLUB_ROLES.includes(m.role)).map((m) => m.role);
     const top = roles.sort((a, b) => Auth.CLUB_ROLES.indexOf(b) - Auth.CLUB_ROLES.indexOf(a))[0] || "member";
     can = Auth.capabilitiesFor(top);
     locked = Auth.lockedFor(top);
@@ -611,21 +487,24 @@ main.append(pageBand());
 
 if (profile) {
   const parts = [];
-  const requested = Number(new URLSearchParams(location.search).get("club"));
-  const managed = managedClubIds();
   const role = profile.user.role;
+  const requested = Number(new URLSearchParams(location.search).get("club"));
+  const valid = (id) => Boolean(id && db.getClub(id));
 
   if (role === "admin" || role === "system_admin") {
-    if (requested && managed.includes(requested)) parts.push(clubSection(requested, { allowSwitch: false }));
-    parts.push(...adminSections());
+    const report = clubReportSection(valid(requested) ? requested : [...db.clubs].sort((a, b) => a.name.localeCompare(b.name))[0].id);
+    parts.push(...adminSections(), allClubsSection(report), report.section);
     if (role === "system_admin") parts.push(settingsSection());
   } else if (role === "advisor") {
-    parts.push(advisorSection());
-    parts.push(clubSection(managed.includes(requested) ? requested : managed[0], { allowSwitch: true }));
+    const advised = Auth.advisedClubIds(profile.user.id);
+    const report = clubReportSection(valid(requested) ? requested : advised[0] ?? db.clubs[0].id);
+    parts.push(advisorSection(report), report.section);
   } else {
-    if (managed.length) parts.push(clubSection(managed.includes(requested) ? requested : managed[0], { allowSwitch: true }));
+    const lead = leaderSection();
+    if (lead) parts.push(lead);
     parts.push(...studentSection());
   }
   parts.push(permissionsSection());
   main.append(...parts);
+  if (location.hash === "#club-report") document.getElementById("club-report")?.scrollIntoView();
 }
