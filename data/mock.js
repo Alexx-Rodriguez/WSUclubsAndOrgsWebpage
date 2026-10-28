@@ -160,6 +160,35 @@
     addMembership({ userId: pick(advisors).id, clubId: club.id, role: "advisor", start: club.createdAt });
   }
 
+  // Real students cluster (Pre-Med members also join Pre-Dental). Each club gets two "sister" clubs in
+  // its category, and some members join those too. Separate generator, so earlier data is unchanged.
+  let affSeed = 4242;
+  const affRand = () => {
+    affSeed = (affSeed * 1103515245 + 12345) % 2147483648;
+    return affSeed / 2147483648;
+  };
+  const byCategory = new Map();
+  for (const c of clubs) {
+    if (!byCategory.has(c.category)) byCategory.set(c.category, []);
+    byCategory.get(c.category).push(c);
+  }
+  const memberSnapshot = memberships.filter((m) => m.role === "member" && m.status === "active");
+  const joined = new Set(memberships.map((m) => `${m.userId}|${m.clubId}`));
+  const sisters = new Map(
+    clubs.map((c) => {
+      const pool = byCategory.get(c.category).filter((x) => x.id !== c.id && x.health !== "dormant");
+      return [c.id, [pool[Math.floor(affRand() * pool.length)], pool[Math.floor(affRand() * pool.length)]].filter(Boolean)];
+    }),
+  );
+  for (const m of memberSnapshot) {
+    sisters.get(m.clubId).forEach((sister, i) => {
+      const key = `${m.userId}|${sister.id}`;
+      if (joined.has(key) || affRand() > (i === 0 ? 0.3 : 0.15)) return;
+      joined.add(key);
+      addMembership({ userId: m.userId, clubId: sister.id, role: "member", start: m.start, propensity: 0.3 + affRand() * 0.7, stopsAt: null });
+    });
+  }
+
   // Events: each club's regular meeting through Spring and Fall 2026, plus occasional specials.
   const events = [];
   let eventId = 0;
@@ -433,8 +462,8 @@
     .filter(({ mine }) => mine.length >= 3 && mine.length <= 4 && mine.every((m) => m.role === "member" && m.status === "active"))
     .sort((a, b) => (checkInsByUser.get(b.u.id) || []).length - (checkInsByUser.get(a.u.id) || []).length)[0].u;
   const healthyIds = new Set(healthyActive.map((c) => c.id));
-  const officerPick = biggest(memberships.filter((m) => m.role === "officer" && m.status === "active" && healthyIds.has(m.clubId) && membershipsFor(m.userId).every((x) => x.role === "member" || x.id === m.id)));
-  const presidentPick = biggest(memberships.filter((m) => m.role === "president" && m.status === "active" && healthyIds.has(m.clubId) && pendingMembers(m.clubId).length > 0));
+  const officerPick = biggest(memberships.filter((m) => m.role === "officer" && m.status === "active" && healthyIds.has(m.clubId) && membershipsFor(m.userId).length <= 5 && membershipsFor(m.userId).every((x) => x.role === "member" || x.id === m.id)));
+  const presidentPick = biggest(memberships.filter((m) => m.role === "president" && m.status === "active" && healthyIds.has(m.clubId) && pendingMembers(m.clubId).length > 0 && membershipsFor(m.userId).length <= 5));
   const advisorPick = advisors
     .map((u) => ({ u, n: membershipsFor(u.id).filter((m) => m.role === "advisor").length }))
     .find(({ n }) => n === 3).u;
@@ -447,8 +476,51 @@
     { key: "system_admin", userId: "sys1", roleLabel: "System Administrator", summary: "Everything an administrator sees, plus platform-wide settings." },
   ];
 
+  // Sharing on Member Connections is opt-in. A separate seeded generator decides who has opted in,
+  // so adding this didn't change any other generated data. Demo profiles start with sharing off.
+  let shareSeed = 777;
+  const shareRand = () => {
+    shareSeed = (shareSeed * 1103515245 + 12345) % 2147483648;
+    return shareSeed / 2147483648;
+  };
+  for (const u of students) u.sharesClubs = shareRand() < 0.4;
+  for (const p of demoProfiles) userById.get(p.userId).sharesClubs = false;
+
+  /** A person's active club memberships (advisors excluded), for member cards. */
+  function memberClubs(userId) {
+    return membershipsFor(userId).filter((m) => m.status === "active" && m.role !== "advisor");
+  }
+
+  /** Which other clubs this club's members also belong to. Overlaps under 3 people are hidden for privacy. */
+  function clubOverlap(clubId, minShared = 3) {
+    const ids = new Set(registeredMembers(clubId).map((m) => m.userId));
+    const counts = new Map();
+    for (const id of ids) {
+      for (const m of memberClubs(id)) {
+        if (m.clubId !== clubId) counts.set(m.clubId, (counts.get(m.clubId) || 0) + 1);
+      }
+    }
+    return [...counts]
+      .filter(([, n]) => n >= minShared)
+      .map(([id, n]) => ({ club: clubById.get(id), shared: n, pct: n / ids.size }))
+      .sort((a, b) => b.shared - a.shared);
+  }
+
+  /** Club files kept in Google Drive. Links are placeholders until clubs connect real Drive folders. */
+  function clubDocs(clubId) {
+    const club = clubById.get(clubId);
+    return [
+      { title: "Constitution & bylaws", kind: "Google Doc", url: null, updated: club.createdAt },
+      { title: `Budget ${CONFIG.semesters[2].name}`, kind: "Google Sheet", url: null, updated: addDays(NOW, -21) },
+      { title: "Meeting minutes", kind: "Drive folder", url: null, updated: addDays(NOW, -6) },
+    ];
+  }
+
   window.MockDB = {
     now: NOW,
+    memberClubs,
+    clubOverlap,
+    clubDocs,
     currentTerm,
     demoProfiles,
     membershipsFor,

@@ -124,11 +124,18 @@
     info.append(el("span", "event-title", ev.title), meta);
     li.append(date, info);
     if (calendar) {
-      const add = el("a", "btn btn-neutral btn-sm", "Add to Google Calendar");
+      const actions = el("div", "event-actions");
+      const add = el("a", "btn btn-neutral btn-sm", "Google Calendar");
       add.href = googleCalendarUrl(ev);
       add.target = "_blank";
       add.rel = "noopener";
-      li.append(add);
+      add.setAttribute("aria-label", `Add ${ev.title} to Google Calendar (opens in a new tab)`);
+      const ics = el("button", "btn btn-neutral btn-sm", ".ics");
+      ics.type = "button";
+      ics.setAttribute("aria-label", `Download ${ev.title} as a calendar file for Outlook or Apple Calendar`);
+      ics.addEventListener("click", () => downloadIcs(ev));
+      actions.append(add, ics);
+      li.append(actions);
     } else if (!compact) {
       li.append(el("span", "event-tag", "QR check-in"));
     }
@@ -225,6 +232,154 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  /** Calendar file for Outlook / Apple Calendar. Generated in the browser; no server needed. */
+  function downloadIcs(ev) {
+    const stamp = (d) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const esc = (t) => String(t).replace(/[\\,;]/g, (c) => `\\${c}`);
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//WSU Clubs demo//EN",
+      "BEGIN:VEVENT",
+      `UID:${ev.id}@clubs-demo.weber.edu`,
+      `DTSTAMP:${stamp(new Date())}`,
+      `DTSTART:${stamp(ev.start)}`,
+      `DTEND:${stamp(ev.end)}`,
+      `SUMMARY:${esc(`${ev.title} · ${ev.club.name}`)}`,
+      `LOCATION:${esc(`${ev.building} ${ev.room}, Weber State University, Ogden, UT`)}`,
+      "DESCRIPTION:Demo event from the WSU Clubs & Organizations mockup.",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ];
+    const blob = new Blob([lines.join("\r\n")], { type: "text/calendar" });
+    const a = el("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${ev.club.name.replace(/[^a-z0-9]+/gi, "-")}-${ev.start.toISOString().slice(0, 10)}.ics`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  /** A club's Google Drive files: placeholders from mock data plus links officers added in this browser. */
+  function clubFiles(clubId) {
+    return [...db.clubDocs(clubId), ...Store.get(`docs:${clubId}`, [])];
+  }
+
+  function clubFilesList(club) {
+    const ul = el("ul", "file-list");
+    for (const f of clubFiles(club.id)) {
+      const li = el("li", "file-row");
+      if (f.url) {
+        const a = el("a", "side-link", f.title);
+        a.href = f.url;
+        a.target = "_blank";
+        a.rel = "noopener";
+        li.append(a);
+      } else {
+        li.append(el("span", "person-name", f.title));
+      }
+      li.append(el("span", "person-role", f.url ? f.kind : `${f.kind} · [Drive link]`));
+      ul.append(li);
+    }
+    return ul;
+  }
+
+  // ---------- Small builders shared by the dashboard pages ----------
+  function section(title, aside) {
+    const s = el("section", "container dash-section");
+    s.append(sectionHead(title, aside));
+    return s;
+  }
+
+  function tiles(...items) {
+    const t = el("div", "tiles");
+    t.append(...items);
+    return t;
+  }
+
+  function button(label, cls, onClick) {
+    const b = el("button", `btn ${cls}`, label);
+    b.type = "button";
+    if (onClick) b.addEventListener("click", onClick);
+    return b;
+  }
+
+  /** Plain data table. columns: [{ label, num?, render(row) -> Node|string }] */
+  function table(columns, rows, { caption } = {}) {
+    const wrap = el("div", "table-wrap");
+    const t = el("table", "data-table");
+    if (caption) t.append(el("caption", "sr-only", caption));
+    const head = el("tr");
+    head.append(...columns.map((c) => el("th", c.num ? "num" : "", c.label)));
+    const thead = el("thead");
+    thead.append(head);
+    const tbody = el("tbody");
+    for (const row of rows) {
+      const tr = el("tr");
+      for (const c of columns) {
+        const td = el("td", c.num ? "num" : "");
+        const v = c.render(row);
+        td.append(v instanceof Node ? v : document.createTextNode(v ?? ""));
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    t.append(thead, tbody);
+    wrap.append(t);
+    return wrap;
+  }
+
+  /** Header "Display" menu: theme and text size, saved in this browser (js/prefs.js). */
+  function displayMenu() {
+    const wrap = el("div", "display-menu");
+    const toggle = el("button", "display-toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", "display-panel");
+    toggle.innerHTML = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 3a9 9 0 0 1 0 18" fill="currentColor"/></svg>`;
+    toggle.append(" Display");
+    const panel = el("div", "display-panel");
+    panel.id = "display-panel";
+    panel.hidden = true;
+    const group = (legend, name, options, current, kind) => {
+      const fs = el("fieldset", "display-group");
+      fs.append(el("legend", "field-label", legend));
+      for (const o of options) {
+        const label = el("label", "display-option");
+        const input = el("input");
+        input.type = "radio";
+        input.name = name;
+        input.value = o.key;
+        input.checked = o.key === current;
+        input.addEventListener("change", () => Prefs.set(kind, o.key));
+        label.append(input, o.label);
+        fs.append(label);
+      }
+      return fs;
+    };
+    panel.append(group("Theme", "pref-theme", Prefs.THEMES, Prefs.theme(), "theme"), group("Text size", "pref-size", Prefs.SIZES, Prefs.size(), "size"));
+    const close = () => {
+      panel.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+    };
+    toggle.addEventListener("click", () => {
+      panel.hidden = !panel.hidden;
+      toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    });
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) close();
+    });
+    wrap.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !panel.hidden) {
+        close();
+        toggle.focus();
+      }
+    });
+    wrap.append(toggle, panel);
+    return wrap;
+  }
+
   // Header, notice and footer are rendered here so every page shares one copy.
   function renderChrome(activePage) {
     const profile = Auth.currentProfile();
@@ -241,6 +396,7 @@
       ["events", "events.html", "Events"],
       ["start", "index.html#start", "Start a club"],
     ];
+    if (profile && Auth.ledClubIds(profile.user.id).length) links.push(["officer", "officer.html", "Officer Hub"]);
     if (profile) links.push(["dashboard", "dashboard.html", "Dashboard"]);
     for (const [key, href, label] of links) {
       const a = el("a", "", label);
@@ -251,7 +407,7 @@
     const account = el("button", "btn-header", profile ? `${profile.user.first} · ${profile.roleLabel.replace(/ \(.*\)/, "")}` : "Sign in");
     account.type = "button";
     account.addEventListener("click", openSignIn);
-    nav.append(account);
+    nav.append(displayMenu(), account);
     row.append(brand, nav);
     header.replaceChildren(row);
 
@@ -350,8 +506,8 @@
     follow.type = "button";
     actions.append(join, follow);
     if (profile && Auth.canManageClub(profile.user, club.id)) {
-      const manage = el("a", "btn btn-neutral", "Open in dashboard");
-      manage.href = `dashboard.html?club=${club.id}`;
+      const manage = el("a", "btn btn-neutral", "Open in Officer Hub");
+      manage.href = `officer.html?club=${club.id}`;
       actions.append(manage);
     }
 
@@ -386,6 +542,7 @@
       ["Meets", el("p", "", meets)],
       ["Leadership", leaders],
       ["Club details", el("p", "", `${club.type} · ${club.college} · Since ${club.createdAt.getFullYear()} · ${rating}`)],
+      ["Club files", clubFilesList(club)],
       ["Contact", el("p", "side-link", "[club email]")],
     ]) {
       const s = el("div", "side-section");
@@ -400,5 +557,5 @@
     dlg.scrollTop = 0;
   }
 
-  window.UI = { $, el, fmt, clubImage, badge, statusBadge, tile, sectionHead, clubCard, clubLink, eventRow, googleCalendarUrl, columnChart, downloadCsv, renderChrome, openSignIn, openClub, makeDialog };
+  window.UI = { $, el, fmt, clubImage, badge, statusBadge, tile, sectionHead, clubCard, clubLink, eventRow, googleCalendarUrl, columnChart, downloadCsv, renderChrome, openSignIn, openClub, makeDialog, downloadIcs, clubFiles, clubFilesList, section, tiles, button, table };
 })();

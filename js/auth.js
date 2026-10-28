@@ -2,7 +2,6 @@
 // The real site will use WSU single sign-on; here you pick one of the demo profiles in data/mock.js.
 (function () {
   const db = window.MockDB;
-  const STORAGE_KEY = "wsuClubsDemoProfile";
 
   // Club-level roles, lowest to highest. Each role includes everything the roles before it can do.
   const CLUB_ROLES = ["member", "officer", "vp", "president", "advisor"];
@@ -48,38 +47,31 @@
     return role !== null && role !== "member";
   }
 
-  function readStoredKey() {
-    try {
-      return localStorage.getItem(STORAGE_KEY);
-    } catch {
-      return null;
-    }
+  /** Clubs this person leads (officer and up). Admins oversee every club but lead none. */
+  function ledClubIds(userId) {
+    return db
+      .membershipsFor(userId)
+      .filter((m) => m.status === "active" && m.role !== "member")
+      .map((m) => m.clubId);
   }
 
   function currentProfile() {
     const fromUrl = new URLSearchParams(location.search).get("as");
-    const key = fromUrl || readStoredKey();
+    const key = fromUrl || Store.get("profile", null);
     const profile = db.demoProfiles.find((p) => p.key === key);
+    if (profile && fromUrl) Store.set("profile", profile.key); // a shared ?as= link keeps you signed in across pages
     return profile ? { ...profile, user: db.getUser(profile.userId) } : null;
   }
 
   function signIn(key) {
-    try {
-      localStorage.setItem(STORAGE_KEY, key);
-    } catch {
-      /* private window: the ?as= link below still works */
-    }
+    Store.set("profile", key);
     location.href = `dashboard.html?as=${encodeURIComponent(key)}`;
   }
 
   function signOut() {
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      /* nothing stored */
-    }
+    Store.remove("profile");
     location.href = "index.html";
   }
 
-  window.Auth = { CLUB_ROLES, capabilitiesFor, lockedFor, platformCapabilities, clubRole, canManageClub, currentProfile, signIn, signOut };
+  window.Auth = { CLUB_ROLES, capabilitiesFor, lockedFor, platformCapabilities, clubRole, canManageClub, ledClubIds, currentProfile, signIn, signOut };
 })();
