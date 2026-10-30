@@ -70,7 +70,8 @@ with `@font-face` at the top of `styles.css`.
 - **Header** (`.site-header`): full-width brand background, white text. Left: "Weber State" in serif
   26px bold over a "CLUBS & ORGANIZATIONS" eyebrow (12px, 0.14em tracking, 90% opacity). Right: nav links
   (white, 600 weight, 15px, underline on hover) + a white "Officer login" button with brand text.
-  The nav wraps on phones; it is never hidden.
+  On phones (≤820px) the links and Display menu fold into a "Menu" dropdown; the signed-in name button stays visible
+  (first name only). Desktop shows everything inline.
 - **Hero / page title band** (`.hero`): sand background, `border-bottom: 1px solid var(--color-line)`,
   eyebrow + serif H1 + one short body-colored intro.
 - **Section headings** sit on a rule: `border-bottom: 2px solid var(--color-ink)` with 8–12px bottom padding
@@ -83,6 +84,12 @@ with `@font-face` at the top of `styles.css`.
 - **Call-to-action band** (`.cta`): full-width brand background with a white serif heading.
 - **Footer** (`.site-footer`): ink background, 14px text, university name left, contact right.
 - Must work at 390px wide with no horizontal scroll.
+
+## Phones
+
+- Breakpoint: 820px. Use `.phone-only` / `.desktop-only` to swap controls.
+- Long filter lists become a `<select>` on phones (`.phone-only`), with the button list kept for desktop. Both drive the same state.
+- Wide tables scroll inside `.table-wrap`; the page itself never scrolls sideways.
 
 ## Components
 
@@ -103,7 +110,6 @@ with `@font-face` at the top of `styles.css`.
   - Neutral `.btn-neutral`: 2px line-strong border
 - **Inputs** (`.input`, `.input-lg`): 48–56px tall, `border-radius: 4px`,
   `border: 2px solid var(--color-line-strong)`, white background, 14–18px side padding.
-- **Category chips (home)** (`.chip`): `border-radius: 9999px`, 1px line-strong border, white, `10px 16px` padding.
 - **Filter list (sidebar)** (`.filter`): buttons with a 4px left border; selected (`aria-pressed="true"`) =
   brand border + sand background + brand bold text; others transparent border, sand on hover.
 - **Stat tiles** (`.tile`): `border: 1px solid var(--color-line); border-top: 4px solid var(--color-brand)`,
@@ -121,7 +127,7 @@ with `@font-face` at the top of `styles.css`.
 ## Rules
 
 - Use only the tokens above; add a new token to `:root` in `styles.css` if truly needed.
-- Corners: 4px on buttons and inputs; cards and panels have **no** radius. Only chips are fully rounded.
+- Corners: 4px on buttons and inputs; cards and panels have **no** radius. Nothing is fully rounded.
 - Accent through **top borders** (4px brand), never left-border cards or gradients.
   (The sidebar filter list's left border is a selection marker, not a card accent.)
 - Icons: simple inline stroke SVGs with `aria-hidden="true"`. No emoji.
@@ -136,7 +142,7 @@ with `@font-face` at the top of `styles.css`.
 - `styles.css`: tokens, fonts, and every component class above
 - `js/ui.js`: header/footer, demo notice, sign-in and club dialogs, cards, badges, event rows, tiles, charts, CSV
 - `js/auth.js`: demo sign-in and the permission ladder (the only place permissions are defined)
-- `index.html` + `js/home.js`: hero with search and "Events coming up", chips, sidebar directory, CTA band
+- `index.html` + `js/home.js`: hero with search and "Events coming up", sidebar directory (12 per page), CTA band
 - `events.html` + `js/events.js`: page title band, sidebar filters, events grouped by day
 - `dashboard.html` + `js/dashboard.js`: personal view, leader link cards, advisor/admin view-only club reports, settings form
 - `officer.html` + `js/officer.js`: Officer Hub (student leaders only), forms, Google demo screens, print/PDF

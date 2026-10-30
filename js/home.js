@@ -47,22 +47,18 @@ function renderGlance() {
   );
 }
 
-function renderChips() {
-  $("#chips").replaceChildren(
-    ...categoryCounts().map(({ name }) => {
-      const chip = el("button", "chip", name);
-      chip.type = "button";
-      chip.addEventListener("click", () => {
-        setCategory(name);
-        $("#directory").scrollIntoView({ behavior: "smooth" });
-      });
-      return chip;
-    }),
-  );
-}
-
 function renderFilters() {
   const items = [{ name: "All", count: clubs.length }, ...categoryCounts()];
+  // Phones get a dropdown; desktop keeps the list. Both drive the same state.
+  const select = $("#category-select");
+  select.replaceChildren(
+    ...items.map(({ name, count }) => {
+      const o = el("option", "", `${name} (${count})`);
+      o.value = name;
+      o.selected = name === state.category;
+      return o;
+    }),
+  );
   $("#filter-list").replaceChildren(
     ...items.map(({ name, count }) => {
       const b = el("button", "filter");
@@ -119,9 +115,9 @@ $("#more").addEventListener("click", () => {
   render();
 });
 $("#try-signin").addEventListener("click", UI.openSignIn);
+$("#category-select").addEventListener("change", (e) => setCategory(e.target.value));
 
 renderComingUp();
 renderGlance();
-renderChips();
 renderFilters();
 render();

@@ -404,11 +404,44 @@
       if (key === activePage) a.setAttribute("aria-current", "page");
       nav.append(a);
     }
-    const account = el("button", "btn-header", profile ? `${profile.user.first} · ${profile.roleLabel.replace(/ \(.*\)/, "")}` : "Sign in");
+    nav.append(displayMenu());
+    nav.id = "primary-nav";
+
+    // The signed-in name stays visible on phones; the links fold into the "Menu" dropdown.
+    const account = el("button", "btn-header");
     account.type = "button";
+    if (profile) {
+      account.append(el("span", "acct-full", `${profile.user.first} · ${profile.roleLabel.replace(/ \(.*\)/, "")}`), el("span", "acct-short", profile.user.first));
+      account.setAttribute("aria-label", `Signed in as ${profile.user.name}, ${profile.roleLabel}. Switch profile or sign out`);
+    } else {
+      account.textContent = "Sign in";
+    }
     account.addEventListener("click", openSignIn);
-    nav.append(displayMenu(), account);
-    row.append(brand, nav);
+
+    const menu = el("button", "menu-toggle");
+    menu.type = "button";
+    menu.setAttribute("aria-expanded", "false");
+    menu.setAttribute("aria-controls", "primary-nav");
+    menu.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>`;
+    menu.append(" Menu");
+    const setOpen = (open) => {
+      header.classList.toggle("menu-open", open);
+      menu.setAttribute("aria-expanded", String(open));
+    };
+    menu.addEventListener("click", () => setOpen(!header.classList.contains("menu-open")));
+    header.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && header.classList.contains("menu-open")) {
+        setOpen(false);
+        menu.focus();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (!header.contains(e.target)) setOpen(false);
+    });
+
+    const actions = el("div", "header-actions");
+    actions.append(account, menu);
+    row.append(brand, nav, actions);
     header.replaceChildren(row);
 
     const notice = el("div", "demo-notice");
@@ -473,6 +506,103 @@
     dlg.querySelector(".dlg-body")?.remove();
     dlg.append(body);
     dlg.showModal();
+  }
+
+  /**
+   * Club chat (demo of the pinned Google Chat integration). Every club member can read it.
+   * Connect Google once (remembered); messages load fresh each time the page opens and are never saved.
+   */
+  function chatPanel(club, profile) {
+    const panel = el("div", "chat-panel");
+    const note = el("p", "muted-text", "Demo: messages are made up, load fresh each time, and nothing you type is sent or saved.");
+    const isMember = profile && Auth.clubRole(profile.user.id, club.id) !== null;
+
+    if (!profile) {
+      panel.append(el("p", "dlg-desc", "Sign in to see this club's Google Chat."));
+      const b = el("button", "btn btn-secondary btn-sm align-start", "Sign in");
+      b.type = "button";
+      b.addEventListener("click", openSignIn);
+      panel.append(b);
+      return panel;
+    }
+    if (!isMember) {
+      panel.append(el("p", "dlg-desc", "Club members can read and reply to this club's Google Chat here. Join the club to take part."));
+      return panel;
+    }
+
+    function drawConnect() {
+      const b = el("button", "btn btn-primary btn-sm align-start", "Connect Google");
+      b.type = "button";
+      b.addEventListener("click", () => {
+        Store.set("googleConnected", true);
+        load();
+      });
+      panel.replaceChildren(el("p", "dlg-desc", "Connect your WSU Google account once to read and reply to your club chats here. You won't need to sign in again."), b, note);
+    }
+
+    function load() {
+      panel.replaceChildren(el("p", "muted-text", "Loading recent messages from Google Chat…"));
+      setTimeout(drawChat, 500); // stands in for the live fetch on page open
+    }
+
+    function message(m, mine) {
+      const li = el("li", mine ? "chat-msg chat-msg-mine" : "chat-msg");
+      const meta = el("div", "chat-msg-head");
+      meta.append(el("span", "chat-msg-name", mine ? "You" : m.user.name));
+      if (!mine && m.roleLabel !== "Member") meta.append(el("span", "chat-msg-role", m.roleLabel));
+      meta.append(el("span", "chat-msg-time", fmt.when.format(m.at)));
+      li.append(meta, el("p", "chat-msg-text", m.text));
+      return li;
+    }
+
+    function drawChat() {
+      const log = el("ul", "chat-log");
+      log.setAttribute("role", "log");
+      log.setAttribute("aria-label", `${club.name} Google Chat, recent messages`);
+      const msgs = db.clubChat(club.id);
+      log.append(...(msgs.length ? msgs.map((m) => message(m, false)) : [el("li", "muted-text", "No messages yet.")]));
+
+      const form = el("form", "chat-reply");
+      const label = el("label", "sr-only", "Reply to the club chat");
+      label.htmlFor = `chat-reply-${club.id}`;
+      const input = el("input", "input");
+      input.id = `chat-reply-${club.id}`;
+      input.type = "text";
+      input.maxLength = 500;
+      input.placeholder = "Reply to the club…";
+      input.autocomplete = "off";
+      const send = el("button", "btn btn-primary", "Send");
+      send.type = "submit";
+      form.append(label, input, send);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        log.append(message({ text, at: new Date() }, true)); // shown on this page only, never saved
+        input.value = "";
+        log.scrollTop = log.scrollHeight;
+      });
+
+      const foot = el("div", "chat-foot");
+      const open = el("a", "side-link", "Open in Google Chat");
+      open.href = "https://chat.google.com/";
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.setAttribute("aria-label", "Open in Google Chat (opens in a new tab)");
+      const disconnect = el("button", "link-inline", "Disconnect Google");
+      disconnect.type = "button";
+      disconnect.addEventListener("click", () => {
+        Store.remove("googleConnected");
+        drawConnect();
+      });
+      foot.append(open, disconnect);
+      panel.replaceChildren(log, form, foot, note);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    if (Store.get("googleConnected", false)) load();
+    else drawConnect();
+    return panel;
   }
 
   function openClub(club) {
@@ -554,7 +684,18 @@
       side.append(s);
     }
 
-    body.append(head, actions, tiles, el("h3", "section-rule h2-detail", "About"), el("p", "dlg-desc", club.description || "This club hasn't added a description yet."), el("h3", "section-rule h2-detail", "Upcoming events"), events, side);
+    body.append(
+      head,
+      actions,
+      tiles,
+      el("h3", "section-rule h2-detail", "About"),
+      el("p", "dlg-desc", club.description || "This club hasn't added a description yet."),
+      el("h3", "section-rule h2-detail", "Upcoming events"),
+      events,
+      el("h3", "section-rule h2-detail", "Club chat"),
+      chatPanel(club, profile),
+      side,
+    );
     [...dlg.children].forEach((c) => c.classList.contains("dlg-close") || c.remove());
     dlg.append(cover, body);
     dlg.showModal();

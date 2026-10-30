@@ -31,11 +31,19 @@
             <label for="ev-search" class="field-label">Search</label>
             <input id="ev-search" class="input" type="search" placeholder="Event, club, or building" autocomplete="off">
           </div>
-          <fieldset class="filter-list">
+          <label class="field phone-only" for="range-select">
+            <span class="field-label">When</span>
+            <select id="range-select" class="input"></select>
+          </label>
+          <label class="field phone-only" for="category-select">
+            <span class="field-label">Category</span>
+            <select id="category-select" class="input"></select>
+          </label>
+          <fieldset class="filter-list desktop-only">
             <legend class="field-label">When</legend>
             <div id="range-list"></div>
           </fieldset>
-          <fieldset class="filter-list">
+          <fieldset class="filter-list desktop-only">
             <legend class="field-label">Category</legend>
             <div id="category-list"></div>
           </fieldset>
@@ -45,7 +53,7 @@
               Only my clubs
             </label>
           </div>
-          <div class="info-box">
+          <div class="info-box desktop-only">
             <strong>Subscribe to a calendar.</strong> Each club will publish a calendar feed you can add to Google Calendar once, so new events show up on their own. [Feed links available when the platform goes live]
           </div>
         </aside>

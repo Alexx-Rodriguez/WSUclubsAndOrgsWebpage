@@ -31,7 +31,18 @@ function filteredBy(state) {
   );
 }
 
-function filterButtons(container, items, isOn, onPick) {
+/** Fill the desktop button list and the phone dropdown from the same items. */
+function filterButtons(container, items, isOn, onPick, selectId) {
+  const select = $(selectId);
+  select.replaceChildren(
+    ...items.map(({ key, label, count }) => {
+      const o = el("option", "", count === undefined ? label : `${label} (${count})`);
+      o.value = key;
+      o.selected = isOn(key);
+      return o;
+    }),
+  );
+  select.onchange = () => onPick(select.value);
   $(container).replaceChildren(
     ...items.map(({ key, label, count }) => {
       const b = el("button", "filter");
@@ -51,7 +62,7 @@ function renderFilters() {
     state.shown = PAGE;
     renderFilters();
     render();
-  });
+  }, "#range-select");
   // Category counts follow the selected date range so the numbers match the list.
   const inRange = filteredBy({ ...state, category: "All", q: "", mineOnly: false });
   const counts = inRange.reduce((m, ev) => ((m[ev.club.category] = (m[ev.club.category] || 0) + 1), m), {});
@@ -61,7 +72,7 @@ function renderFilters() {
     state.shown = PAGE;
     renderFilters();
     render();
-  });
+  }, "#category-select");
 }
 
 function render() {

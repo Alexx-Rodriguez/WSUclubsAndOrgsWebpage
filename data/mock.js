@@ -459,8 +459,9 @@
   const biggest = (list) => list.sort((a, b) => registeredMembers(b.clubId).length - registeredMembers(a.clubId).length)[0];
   const studentPick = students
     .map((u) => ({ u, mine: membershipsFor(u.id) }))
-    .filter(({ mine }) => mine.length >= 3 && mine.length <= 4 && mine.every((m) => m.role === "member" && m.status === "active"))
-    .sort((a, b) => (checkInsByUser.get(b.u.id) || []).length - (checkInsByUser.get(a.u.id) || []).length)[0].u;
+    // First student (in id order) in 3–4 clubs as a plain member with a solid attendance record.
+    // Not "most check-ins": that changes day to day and would swap the demo student.
+    .find(({ u, mine }) => mine.length >= 3 && mine.length <= 4 && mine.every((m) => m.role === "member" && m.status === "active") && (checkInsByUser.get(u.id) || []).length >= 12).u;
   const healthyIds = new Set(healthyActive.map((c) => c.id));
   const officerPick = biggest(memberships.filter((m) => m.role === "officer" && m.status === "active" && healthyIds.has(m.clubId) && membershipsFor(m.userId).length <= 5 && membershipsFor(m.userId).every((x) => x.role === "member" || x.id === m.id)));
   const presidentPick = biggest(memberships.filter((m) => m.role === "president" && m.status === "active" && healthyIds.has(m.clubId) && pendingMembers(m.clubId).length > 0 && membershipsFor(m.userId).length <= 5));
@@ -516,8 +517,56 @@
     ];
   }
 
+  /**
+   * Recent messages from the club's Google Chat space (demo). The live site fetches these from the
+   * Google Chat API each time the page opens and never stores them; here they're generated per club.
+   */
+  function clubChat(clubId) {
+    let chatSeed = clubId * 9973 + 17;
+    const r = () => {
+      chatSeed = (chatSeed * 1103515245 + 12345) % 2147483648;
+      return chatSeed / 2147483648;
+    };
+    const roster = registeredMembers(clubId);
+    if (!roster.length) return [];
+    const leaders = roster.filter((m) => m.role !== "member");
+    const pickFrom = (list) => list[Math.floor(r() * list.length)];
+    const next = (eventsByClub.get(clubId) || []).find((e) => e.start > NOW);
+    const MEMBER_LINES = [
+      "Count me in!",
+      "Running a few minutes late, save me a seat.",
+      "Can someone share the slides from last meeting?",
+      "Who else is coming to the next one?",
+      "That was a great meeting, thanks everyone.",
+      "I can bring snacks next time.",
+      "Is this open to people who just joined?",
+      "Welcome to all the new members!",
+    ];
+    const LEADER_LINES = [
+      next ? `Reminder: ${next.title} is ${fmtDay(next.start)} in ${next.building} ${next.room}. Don't forget to scan the QR code when you get there.` : "No meeting this week. We'll post the next date soon.",
+      "Thanks to everyone who came out last week!",
+      "We're looking for volunteers for the next event. Reply here if you can help.",
+    ];
+    const messages = [];
+    const count = 7 + Math.floor(r() * 4);
+    const spanHours = 96; // the last four days
+    let at = new Date(NOW.getTime() - spanHours * 60 * 60 * 1000);
+    for (let i = 0; i < count; i++) {
+      at = new Date(Math.min(NOW.getTime() - (count - i) * 20 * 60 * 1000, at.getTime() + (spanHours / count) * (0.5 + r() * 0.8) * 60 * 60 * 1000));
+      if (at.getHours() < 8) at.setHours(8 + Math.floor(r() * 3), Math.floor(r() * 60));
+      if (at.getHours() >= 23) at.setHours(21, Math.floor(r() * 60));
+      const fromLeader = leaders.length && (i === count - 1 || r() < 0.3);
+      const m = fromLeader ? pickFrom(leaders) : pickFrom(roster);
+      const text = fromLeader ? (i === count - 1 ? LEADER_LINES[0] : pickFrom(LEADER_LINES.slice(1))) : pickFrom(MEMBER_LINES);
+      messages.push({ user: userById.get(m.userId), roleLabel: m.title || ROLE_LABEL[m.role], text, at: new Date(at) });
+    }
+    return messages.sort((a, b) => a.at - b.at);
+  }
+  const fmtDay = (d) => d.toLocaleDateString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" });
+
   window.MockDB = {
     now: NOW,
+    clubChat,
     memberClubs,
     clubOverlap,
     clubDocs,
