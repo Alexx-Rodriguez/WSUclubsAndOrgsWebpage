@@ -304,6 +304,22 @@ function advisorSection(report) {
     s.append(el("p", "muted-text", "You aren't listed as an advisor for any club yet."));
     return s;
   }
+  const all = advised.map((c) => ({ club: c, stats: db.clubStats(c.id) }));
+  const members = all.reduce((n, r) => n + r.stats.members, 0);
+  const active = all.reduce((n, r) => n + r.stats.activeMembers, 0);
+  const withEvents = all.filter((r) => r.stats.avgAttendance !== null);
+  const attendance = withEvents.length ? withEvents.reduce((n, r) => n + r.stats.avgAttendance, 0) / Math.max(1, withEvents.reduce((n, r) => n + r.stats.members, 0)) : null;
+  const training = advised.reduce((n, c) => n + db.clubLeaders(c.id).filter((l) => l.trainingStatus === "pending").length, 0);
+  const activeClubs = advised.filter((c) => db.clubStatus(c.id).status !== "inactive").length;
+  const overviewRow = tiles(
+      tile("Clubs advised", String(advised.length), `${activeClubs} active or in pilot`, "ok"),
+      tile("Total members", String(members), "Across your clubs"),
+      tile("Active members", String(active), members ? `${fmt.pct(active / members)} of members` : null),
+      tile("Avg. attendance", fmt.pct(attendance), "Share of members per event"),
+      tile("Officer training pending", String(training), training ? "Officers who still need training" : "Everyone is trained", training ? "warn" : null),
+  );
+  overviewRow.classList.add("tiles-five");
+  s.append(overviewRow);
   const grid = el("div", "org-grid");
   for (const club of advised) {
     const stats = db.clubStats(club.id);
@@ -319,8 +335,22 @@ function advisorSection(report) {
       statusBadge(club),
       el("p", "card-blurb", info.description || "No description yet."),
       el("p", "tile-note", `Meets: ${info.meeting || `${m.building} ${m.room}`}`),
-      el("p", "tile-note", `${stats.members} members · ${stats.activeMembers} active · President: ${pres ? pres.user.name : "none"}`),
+      el("p", "tile-note", `President: ${pres ? pres.user.name : "none"}`),
     );
+    const training = db.clubLeaders(club.id).filter((l) => l.trainingStatus === "pending").length;
+    const mini = el("dl", "org-stats");
+    for (const [label, value] of [
+      ["Members", String(stats.members)],
+      ["Active", String(stats.activeMembers)],
+      ["Avg. attendance", fmt.pct(stats.attendanceRate)],
+      ["Retention", fmt.pct(stats.retention)],
+      ["Training pending", String(training)],
+    ]) {
+      const item = el("div", training && label === "Training pending" ? "org-stat org-stat-warn" : "org-stat");
+      item.append(el("dt", "", label), el("dd", "", value));
+      mini.append(item);
+    }
+    card.append(mini);
     const actions = el("div", "row-actions");
     const view = el("a", "btn btn-primary btn-sm", "View club");
     view.href = `club.html?id=${club.id}`;
@@ -981,6 +1011,11 @@ function permissionsSection() {
   return s;
 }
 
+/** The club with the most active members: a report with a chart and real numbers to open on. */
+function mostActive(ids) {
+  return [...ids].sort((a, b) => db.clubStats(b).activeMembers - db.clubStats(a).activeMembers)[0];
+}
+
 // ---------- Compose by role ----------
 UI.renderChrome("dashboard");
 main.append(pageBand());
@@ -992,12 +1027,13 @@ if (profile) {
   const valid = (id) => Boolean(id && db.getClub(id));
 
   if (role === "admin" || role === "system_admin") {
-    const report = clubReportSection(valid(requested) ? requested : [...db.clubs].sort((a, b) => a.name.localeCompare(b.name))[0].id);
-    parts.push(reviewQueueSection(), formsAdminSection(), ...adminSections(), allClubsSection(report), report.section, eventsSyncSection(null, "Upcoming campus events"));
+    const report = clubReportSection(valid(requested) ? requested : mostActive(db.clubs.map((c) => c.id)));
+    const [overview, ...attention] = adminSections();
+    parts.push(overview, reviewQueueSection(), formsAdminSection(), ...attention, allClubsSection(report), report.section, eventsSyncSection(null, "Upcoming campus events"));
     if (role === "system_admin") parts.push(settingsSection());
   } else if (role === "advisor") {
     const advised = Auth.advisedClubIds(profile.user.id);
-    const report = clubReportSection(valid(requested) ? requested : advised[0] ?? db.clubs[0].id);
+    const report = clubReportSection(valid(requested) ? requested : mostActive(advised.length ? advised : db.clubs.map((c) => c.id)));
     parts.push(advisorSection(report), eventsSyncSection(advised, "Events & calendar sync"), report.section);
   } else {
     const lead = leaderSection();
