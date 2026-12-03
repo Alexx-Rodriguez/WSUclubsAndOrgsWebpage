@@ -473,10 +473,15 @@
     { key: "student", userId: studentPick.id, roleLabel: "Student", summary: "A member of several clubs. Sees their clubs, events and own attendance." },
     // The officer profile is a club president: runs the club and completes WSUSA's officer forms.
     { key: "officer", userId: presidentPick.userId, roleLabel: "Club Officer (President)", clubId: presidentPick.clubId, summary: "A student who leads a club: check-in, members, approvals, events and WSUSA forms." },
-    { key: "advisor", userId: advisorPick.id, roleLabel: "Faculty Advisor", summary: "Full permissions over every club they advise." },
+    { key: "advisor", userId: advisorPick.id, roleLabel: "Faculty Advisor", summary: "View-only reports for every club, and can assign a new president for clubs they advise." },
     { key: "admin", userId: "a1", roleLabel: "WSUSA Administrator", summary: "University-wide analytics, approvals and exports for every club." },
     { key: "system_admin", userId: "sys1", roleLabel: "System Administrator", summary: "Everything an administrator sees, plus platform-wide settings." },
+    { key: "demo", userId: "demo1", roleLabel: "Demo / Presenter", summary: "For presenting: guided tour, reset, and one-click views as every role." },
   ];
+  // The presenter isn't a real person in the data: no clubs, no attendance. Added without the seeded generator.
+  const presenter = { id: "demo1", first: "Presenter", last: "", name: "Demo Presenter", email: "[presenter]", role: "demo" };
+  users.push(presenter);
+  userById.set(presenter.id, presenter);
 
   // Sharing on Member Connections is opt-in. A separate seeded generator decides who has opted in,
   // so adding this didn't change any other generated data. Demo profiles start with sharing off.

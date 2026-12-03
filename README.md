@@ -5,9 +5,9 @@ Applied AI Lab project (Alex Rodriguez, Mauri Nicholls). This repo is a clickabl
 
 ## Run it
 
-Open `index.html` in a browser. Click **Sign in** to pick a demo profile: student, club officer (a president), faculty advisor, WSUSA admin or system admin.
+Open `index.html` in a browser. Click **Sign in** to pick a demo profile: student, club officer (a president), faculty advisor, WSUSA admin, system admin, or **Demo / Presenter**.
 
-For presentations, turn on **Display → Demo mode** (or add `?demo=1` to any address) to get the guided tour, **Reset demo**, and simulated event time for check-in.
+**For presentations, sign in as Demo / Presenter.** It turns Demo mode on and opens a presenter home: **Start guided tour**, **Reset demo**, one-click **View as** buttons for each role, and links straight to key screens (check-in, Officer Hub, WSUSA forms, review queue, reports). You can also turn Demo mode on from **Display → Demo mode** (or `?demo=1`) while signed in as any role.
 
 ### Demo profiles
 
@@ -18,6 +18,7 @@ For presentations, turn on **Display → Demo mode** (or add `?demo=1` to any ad
 | Faculty advisor | Abigail Castillo | View-only reports for every club; assigns a new president for clubs she advises |
 | WSUSA admin | Wyatt Walker | Every club: new club review queue, **officer forms** (upload blanks, accept or reject), university stats, PDF reports |
 | System admin | David Larsen | Everything a WSUSA admin sees, plus platform settings |
+| Demo / Presenter | (not a real person) | Presenter home: guided tour, reset, view-as each role, key-screen links |
 
 Admins can see all clubs, but only student leaders use the Officer Hub.
 

@@ -100,11 +100,13 @@
     const profile = db.demoProfiles.find((p) => p.key === key);
     // A shared ?as= link keeps you signed in across pages; demo previews (&sim=1) don't switch who's signed in.
     if (profile && fromUrl && !new URLSearchParams(location.search).has("sim")) Store.set("profile", profile.key);
+    if (profile?.key === "demo" && !Store.get("demoMode", false)) Store.set("demoMode", true);
     return profile ? { ...profile, user: db.getUser(profile.userId) } : null;
   }
 
   function signIn(key, returnTo) {
     Store.set("profile", key);
+    if (key === "demo") Store.set("demoMode", true); // the presenter profile always has the demo tools
     location.href = returnTo || `dashboard.html?as=${encodeURIComponent(key)}`;
   }
 

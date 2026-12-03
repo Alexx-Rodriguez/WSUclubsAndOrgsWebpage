@@ -45,7 +45,101 @@ function googleCard() {
   return card;
 }
 
+// ---------- Demo / Presenter home ----------
+const PRESENTER_ROLE_ORDER = ["student", "officer", "advisor", "admin", "system_admin"];
+
+function presenterBand() {
+  const band = el("section", "hero page-band");
+  const inner = el("div", "container hero-inner");
+  const row = el("div", "band-eyebrow");
+  row.append(el("p", "eyebrow", "Demo / Presenter"), el("span", "role-tag", "demo"));
+  inner.append(
+    row,
+    el("h1", "page-title", "Presenter controls"),
+    el("p", "hero-lede", "Everything you need to show the platform: run the guided tour, jump into any role, or open a specific screen. Demo mode is on, so check-in can pretend it's event time."),
+  );
+  const actions = el("div", "dlg-actions");
+  actions.append(
+    button("Start guided tour", "btn-primary btn-lg", () => window.Tour?.start()),
+    button("Reset demo", "btn-secondary btn-lg", () => {
+      if (!window.confirm("Reset the demo? This clears messages, RSVPs, check-ins, proposals, form uploads and decisions saved in this browser.")) return;
+      try {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith("wsuClubsDemo:") && !["theme", "textSize", "demoMode", "profile"].includes(k.slice("wsuClubsDemo:".length)))
+          .forEach((k) => localStorage.removeItem(k));
+      } catch {
+        /* storage unavailable */
+      }
+      location.reload();
+    }),
+  );
+  inner.append(actions);
+  band.append(inner);
+  return band;
+}
+
+function presenterSections() {
+  // View as each role
+  const roles = section("View the site as…");
+  const grid = el("div", "org-grid");
+  for (const key of PRESENTER_ROLE_ORDER) {
+    const p = db.demoProfiles.find((x) => x.key === key);
+    const user = db.getUser(p.userId);
+    const card = el("article", "org-card");
+    const club = p.clubId ? db.getClub(p.clubId) : null;
+    card.append(el("span", "card-category", p.roleLabel), el("span", "lead-name", user.name), el("p", "card-blurb", p.summary));
+    if (club) card.append(el("p", "tile-note", `Leads ${club.name}`));
+    const go = button(`View as ${p.roleLabel.replace(/ \(.*\)/, "")}`, "btn-primary btn-sm align-start", () => Auth.signIn(key));
+    card.append(go);
+    grid.append(card);
+  }
+  roles.append(grid, el("p", "muted-text", "To come back here, open the profile button in the header and choose Demo / Presenter."));
+
+  // Key screens, already set to the right role
+  const club = db.getClub(db.demoProfiles.find((x) => x.key === "officer").clubId);
+  const next = db.upcomingEvents({ clubId: club.id, limit: 1 })[0];
+  const screens = section("Jump to a key screen");
+  const links = [
+    ["Club directory", "Search, filter and sort all 291 clubs", "index.html#directory", null],
+    ["A club's page", `${club.name}, as a member`, `club.html?id=${club.id}`, "student"],
+    ["Student check-in", "What a student sees after scanning the QR code", next ? `checkin.html?event=${next.id}&sim=1` : "events.html", "student"],
+    ["Officer Hub", "Live check-in, attendance, members, events", `officer.html?club=${club.id}`, "officer"],
+    ["WSUSA forms (president)", "Download, upload and resubmit required forms", `officer.html?club=${club.id}#forms`, "officer"],
+    ["New club review queue", "WSUSA approves or requests changes", "dashboard.html", "admin"],
+    ["University report (PDF)", "The numbers WSUSA needs, ready to print", "report.html?scope=university", "admin"],
+    ["Advisor oversight", "Advised clubs, stats and assigning a president", "dashboard.html", "advisor"],
+    ["Start a club", "Rules, proposal form and review tracker", "start-a-club.html", "student"],
+    ["Member Connections", "Opt-in peer directory and club overlap", "network.html", "student"],
+  ];
+  const ul = el("ul", "screen-links");
+  for (const [title, note, page, as] of links) {
+    const li = el("li");
+    const [path, hash] = page.split("#");
+    const a = el("a", "screen-link");
+    a.href = as ? `${path}${path.includes("?") ? "&" : "?"}as=${as}${hash ? `#${hash}` : ""}` : page;
+    a.append(el("strong", "", title), el("span", "tile-note", `${note}${as ? ` · as ${db.demoProfiles.find((x) => x.key === as).roleLabel}` : ""}`));
+    li.append(a);
+    ul.append(li);
+  }
+  screens.append(ul, el("p", "muted-text", "These links switch the signed-in role (except the check-in preview)."));
+
+  // What's real and what isn't
+  const o = db.overview();
+  const facts = section("About the demo data");
+  facts.append(
+    tiles(
+      tile("Real club names", String(db.clubs.length), "From weberorgs.dserec.com"),
+      tile("Generated students", fmt.num(db.users.filter((u) => u.role === "student").length), "Fake people"),
+      tile("Generated check-ins", fmt.num(o.checkIns), `This semester (${o.term})`),
+      tile("Google", Google.isLive() ? "Live" : "Demo", Google.isLive() ? "Calendar and Chat are connected" : "See README to connect Calendar and Chat"),
+    ),
+    el("p", "muted-text", `The demo semester ends ${fmt.longDate.format(db.config.semesters[2].end)}. Everything people change is saved in this browser only.`),
+  );
+  return [roles, screens, facts];
+}
+
 function pageBand() {
+  if (profile?.user.role === "demo") return presenterBand();
   const band = el("section", "hero page-band");
   const inner = el("div", "container hero-inner");
   if (!profile) {
@@ -1031,6 +1125,8 @@ if (profile) {
     const [overview, ...attention] = adminSections();
     parts.push(overview, reviewQueueSection(), formsAdminSection(), ...attention, allClubsSection(report), report.section, eventsSyncSection(null, "Upcoming campus events"));
     if (role === "system_admin") parts.push(settingsSection());
+  } else if (role === "demo") {
+    parts.push(...presenterSections());
   } else if (role === "advisor") {
     const advised = Auth.advisedClubIds(profile.user.id);
     const report = clubReportSection(valid(requested) ? requested : mostActive(advised.length ? advised : db.clubs.map((c) => c.id)));
@@ -1041,7 +1137,7 @@ if (profile) {
     const [mineSection, ...rest] = studentSection();
     parts.push(mineSection, recommendSection(), ...rest);
   }
-  parts.push(permissionsSection());
+  if (role !== "demo") parts.push(permissionsSection());
   main.append(...parts);
   if (location.hash === "#club-report") document.getElementById("club-report")?.scrollIntoView();
 }

@@ -828,3 +828,9 @@ dialog.dlg-search { margin-top: 64px; }
 .org-stat dd { margin: 0; font-family: var(--font-serif); font-size: 22px; font-weight: 600; color: var(--color-ink); }
 .org-stat-warn dd { color: var(--color-warn); }
 .tiles-five { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+
+/* Presenter home */
+.screen-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.screen-link { display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 14px 16px; border: 1px solid var(--color-line); border-top: 3px solid var(--color-brand); color: var(--color-ink); }
+.screen-link:hover { background: var(--color-sand); }
+.screen-link strong { color: var(--color-brand-text); }
