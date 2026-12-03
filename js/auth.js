@@ -10,7 +10,7 @@
     member: ["Join clubs and subscribe to calendars", "Check in at events", "See your own attendance", "Review clubs after 3 events"],
     officer: ["Use the Officer Hub for your club", "Run QR check-in at events", "Create events and post announcements", "Export attendance (CSV and PDF)"],
     vp: ["Approve membership requests", "Edit the club profile", "Assign officer roles"],
-    president: ["Hand off the presidency", "Retire the club"],
+    president: ["Submit WSUSA officer forms", "Hand off the presidency", "Retire the club"],
   };
 
   // Oversight roles: they watch over clubs but don't run them, so no Officer Hub.
@@ -25,6 +25,7 @@
     admin: [
       "University-wide clubs & organizations administration",
       "Review and charter new club applications",
+      "Manage officer forms and accept or reject submissions",
       "Allocate WSUSA student activity grant funding",
       "Monitor inactive organizations and pilot periods",
     ],

@@ -5,9 +5,28 @@ Applied AI Lab project (Alex Rodriguez, Mauri Nicholls). This repo is a clickabl
 
 ## Run it
 
-Open `index.html` in a browser. Click **Sign in** to pick a demo profile (student, officer, president, faculty advisor, WSUSA admin, system admin).
+Open `index.html` in a browser. Click **Sign in** to pick a demo profile: student, club officer (a president), faculty advisor, WSUSA admin or system admin.
 
 For presentations, turn on **Display → Demo mode** (or add `?demo=1` to any address) to get the guided tour, **Reset demo**, and simulated event time for check-in.
+
+### Demo profiles
+
+| Profile | Who | Sees |
+|---|---|---|
+| Student | Leah Young | Clubs, events, check-in, Connections, Start a Club, her own dashboard |
+| Club officer (president) | Zoey Fisher, Pre-Law Association | Everything a student sees, plus the Officer Hub: check-in, attendance, members, events, files, announcements, **WSUSA forms** |
+| Faculty advisor | Abigail Castillo | View-only reports for every club; assigns a new president for clubs she advises |
+| WSUSA admin | Wyatt Walker | Every club: new club review queue, **officer forms** (upload blanks, accept or reject), university stats, PDF reports |
+| System admin | David Larsen | Everything a WSUSA admin sees, plus platform settings |
+
+Admins can see all clubs, but only student leaders use the Officer Hub.
+
+### WSUSA officer forms
+
+WSUSA requires forms from every club president. There are 3 placeholder forms until WSUSA provides the real ones.
+- **WSUSA admins** (Dashboard → WSUSA Officer Forms) rename each form, set its due date, and upload the blank file. A table shows every club and its president with each form's status (not submitted, awaiting review, accepted, rejected), with filters and search. **Review** opens a club's submissions to accept, or reject with a reason.
+- **Club presidents** (Officer Hub → WSUSA forms) download the blank form and upload the completed one. Rejections show WSUSA's reason and allow resubmitting. Other officers see the status only.
+- Demo: uploads and decisions are saved in this browser (files over 500 KB keep only their name). Other clubs' statuses are generated.
 
 ## Pages
 

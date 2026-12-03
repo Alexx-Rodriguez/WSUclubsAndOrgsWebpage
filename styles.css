@@ -814,3 +814,9 @@ dialog.dlg-search { margin-top: 64px; }
 /* Start a Club: rules */
 .rules-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
 .rule-card { display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--color-line); border-top: 3px solid var(--color-brand); }
+
+/* WSUSA officer forms */
+.form-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.form-card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--color-line); border-top: 4px solid var(--color-brand); background: var(--color-surface); }
+.form-card .field, .form-card .input { width: 100%; }
+.form-title { font-size: 16px; }

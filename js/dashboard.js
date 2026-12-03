@@ -375,6 +375,211 @@ function eventsSyncSection(clubIds, title) {
   return s;
 }
 
+// ---------- WSUSA: required officer forms ----------
+function formFileLink(file, label) {
+  if (!file?.dataUrl) return el("span", "muted-text", file ? `${file.name || file.fileName} (name only in this demo)` : "No file");
+  const a = el("a", "side-link", label || file.name || file.fileName);
+  a.href = file.dataUrl;
+  a.download = file.name || file.fileName;
+  a.target = "_blank";
+  return a;
+}
+
+function formsAdminSection() {
+  const s = section("WSUSA Officer Forms");
+  s.append(el("p", "muted-text", "Every club president completes these forms. Upload the blank forms here, track who has finished them, and accept or reject submissions."));
+
+  // Blank forms: name, due date, file
+  const templates = el("div", "form-grid-cards");
+  function drawTemplates() {
+    templates.replaceChildren(
+      ...Forms.list().map((f) => {
+        const card = el("article", "form-card");
+        const title = el("input", "input");
+        title.value = f.title;
+        title.id = `tpl-title-${f.id}`;
+        const due = el("input", "input");
+        due.value = f.due;
+        due.id = `tpl-due-${f.id}`;
+        const file = el("input");
+        file.type = "file";
+        file.id = `tpl-file-${f.id}`;
+        file.accept = ".pdf,.doc,.docx";
+        const lbl = (text, control) => {
+          const l = el("label", "field");
+          l.htmlFor = control.id;
+          l.append(el("span", "field-label", text), control);
+          return l;
+        };
+        const status = el("p", "assign-result");
+        status.setAttribute("role", "status");
+        const saveBtn = button("Save form", "btn-secondary btn-sm align-start", async () => {
+          Forms.setDetails(f.id, { title: title.value.trim() || f.title, due: due.value.trim() || f.due });
+          if (file.files[0]) await Forms.setTemplate(f.id, file.files[0]);
+          drawTemplates();
+          drawTracker();
+        });
+        card.append(
+          lbl("Form name", title),
+          lbl("Due", due),
+          el("p", "tile-note", "Current blank form: "),
+          lbl(f.template ? "Replace the blank form" : "Upload the blank form", file),
+          saveBtn,
+          status,
+        );
+        card.querySelector(".tile-note").append(f.template ? formFileLink(f.template, f.template.name) : "not uploaded yet");
+        return card;
+      }),
+    );
+  }
+
+  // Tracking: every club and its president
+  const state = { filter: "all", q: "", shown: 25 };
+  const tracker = el("div", "report-body");
+  const FILTERS = [["all", "All clubs"], ["review", "Awaiting review"], ["missing", "Missing forms"], ["rejected", "Rejected"], ["complete", "All accepted"]];
+  function drawTracker() {
+    const forms = Forms.list();
+    const rows = db.clubs.map((c) => ({ club: c, president: presidentOf(c.id), ...Forms.progress(c.id) }));
+    const counts = {
+      complete: rows.filter((r) => r.accepted === r.total).length,
+      review: rows.reduce((n, r) => n + Object.values(r.statuses).filter((x) => x.status === "submitted").length, 0),
+      rejected: rows.reduce((n, r) => n + Object.values(r.statuses).filter((x) => x.status === "rejected").length, 0),
+      missing: rows.filter((r) => Object.values(r.statuses).some((x) => x.status === "missing")).length,
+    };
+    const tilesRow = tiles(
+      tile("Clubs with all forms accepted", String(counts.complete), `of ${rows.length} clubs`, "ok"),
+      tile("Submissions awaiting review", String(counts.review), "Accept or reject below", "warn"),
+      tile("Rejected, waiting on resubmission", String(counts.rejected), null),
+      tile("Clubs missing a form", String(counts.missing), null),
+    );
+    const match = (r) => {
+      const v = Object.values(r.statuses).map((x) => x.status);
+      if (state.filter === "review" && !v.includes("submitted")) return false;
+      if (state.filter === "missing" && !v.includes("missing")) return false;
+      if (state.filter === "rejected" && !v.includes("rejected")) return false;
+      if (state.filter === "complete" && r.accepted !== r.total) return false;
+      const q = state.q.trim().toLowerCase();
+      return !q || `${r.club.name} ${r.president?.user.name ?? ""}`.toLowerCase().includes(q);
+    };
+    const list = rows.filter(match).sort((a, b) => Number(b.needsReview) - Number(a.needsReview) || a.accepted - b.accepted || a.club.name.localeCompare(b.club.name));
+    const filterRow = el("div", "notif-tabs");
+    filterRow.setAttribute("role", "group");
+    filterRow.setAttribute("aria-label", "Filter clubs by form status");
+    for (const [key, label] of FILTERS) {
+      const b = button(label, "btn-sm filter-tab", () => {
+        state.filter = key;
+        state.shown = 25;
+        drawTracker();
+      });
+      b.setAttribute("aria-pressed", String(state.filter === key));
+      filterRow.append(b);
+    }
+    const search = el("input", "input table-search");
+    search.type = "search";
+    search.placeholder = "Filter by club or president";
+    search.setAttribute("aria-label", "Filter by club or president");
+    search.value = state.q;
+    search.addEventListener("input", () => {
+      state.q = search.value;
+      state.shown = 25;
+      clearTimeout(search._t);
+      search._t = setTimeout(() => {
+        drawTracker();
+        tracker.querySelector(".table-search")?.focus();
+      }, 250);
+    });
+    const tbl = table(
+      [
+        { label: "Club", render: (r) => clubLink(r.club) },
+        { label: "President", render: (r) => r.president?.user.name ?? el("span", "muted-text", "No president") },
+        ...forms.map((f, i) => ({ label: `Form ${i + 1}`, render: (r) => badge(Forms.STATUS[r.statuses[f.id].status].tone, Forms.STATUS[r.statuses[f.id].status].label) })),
+        { label: "Accepted", num: true, render: (r) => `${r.accepted} of ${r.total}` },
+        { label: "", render: (r) => button(r.needsReview ? "Review" : "Details", r.needsReview ? "btn-primary btn-sm" : "btn-neutral btn-sm", () => openFormReview(r.club, drawTracker)) },
+      ],
+      list.slice(0, state.shown),
+      { caption: "Officer form status by club" },
+    );
+    const more = button("Show more clubs", "btn-secondary", () => {
+      state.shown += 25;
+      drawTracker();
+    });
+    more.hidden = list.length <= state.shown;
+    const moreWrap = el("div", "more");
+    moreWrap.append(more);
+    tracker.replaceChildren(tilesRow, filterRow, search, el("p", "muted-text", `${list.length} clubs`), tbl, moreWrap);
+  }
+  drawTemplates();
+  drawTracker();
+  s.append(el("h3", "h3-sub", "The forms"), templates, el("h3", "h3-sub", "Who has completed them"), tracker, el("p", "muted-text", "Demo: other clubs' statuses are generated; uploads and decisions are saved in this browser only."));
+  return s;
+}
+
+/** One club's three forms: open the file, accept, or reject with a reason. */
+function openFormReview(club, onChange) {
+  const dlg = UI.makeDialog("form-review-dialog", "form-review-title");
+  dlg.classList.add("dlg-narrow");
+  UI.resetDialog(dlg);
+  const body = el("div", "dlg-body");
+  const title = el("h2", "dlg-title", club.name);
+  title.id = "form-review-title";
+  const pres = presidentOf(club.id);
+  body.append(el("p", "eyebrow", "Officer forms"), title, el("p", "muted-text", `President: ${pres ? `${pres.user.name} · ${pres.user.email}` : "none"}`));
+  const list = el("div", "report-body");
+  function draw() {
+    const statuses = Forms.statusFor(club.id);
+    list.replaceChildren(
+      ...Forms.list().map((f) => {
+        const rec = statuses[f.id];
+        const st = Forms.STATUS[rec.status];
+        const card = el("article", "form-card");
+        card.append(el("strong", "form-title", f.title), badge(st.tone, st.label));
+        if (rec.fileName) {
+          const line = el("p", "tile-note");
+          line.append(`Submitted ${rec.at ? fmt.date.format(new Date(rec.at)) : ""}${rec.by ? ` by ${rec.by}` : ""}: `, formFileLink({ name: rec.fileName, dataUrl: rec.dataUrl }, rec.fileName));
+          card.append(line);
+        }
+        if (rec.note) card.append(el("p", "tile-note", `Note: ${rec.note}`));
+        if (rec.reviewedBy) card.append(el("p", "tile-note", `Reviewed by ${rec.reviewedBy}${rec.reviewedAt ? ` on ${fmt.date.format(new Date(rec.reviewedAt))}` : ""}`));
+        if (rec.status === "submitted") {
+          const row = el("div", "row-actions");
+          const accept = button("Accept", "btn-primary btn-sm", () => {
+            Forms.review(club.id, f.id, "accepted", "", profile.user);
+            draw();
+            onChange?.();
+          });
+          const reject = button("Reject", "btn-secondary btn-sm", () => {
+            reject.disabled = true;
+            const ta = el("textarea", "input textarea");
+            ta.id = `reject-${f.id}`;
+            ta.rows = 2;
+            ta.placeholder = "What does the president need to fix?";
+            const l = el("label", "field");
+            l.htmlFor = ta.id;
+            l.append(el("span", "field-label", "Reason (the president sees this)"), ta);
+            const err = el("p", "form-error");
+            err.hidden = true;
+            const send = button("Send rejection", "btn-primary btn-sm align-start", () => {
+              if (!ta.value.trim()) return Object.assign(err, { textContent: "Give a reason the president can act on.", hidden: false });
+              Forms.review(club.id, f.id, "rejected", ta.value.trim(), profile.user);
+              draw();
+              onChange?.();
+            });
+            card.append(l, err, send);
+            ta.focus();
+          });
+          row.append(accept, reject);
+          card.append(row);
+        }
+        return card;
+      }),
+    );
+  }
+  draw();
+  body.append(list);
+  dlg.append(body);
+  dlg.showModal();
+}
+
 // ---------- WSUSA: new club review queue ----------
 const PROPOSAL_LABEL = { review: ["Submitted", "warn"], changes: ["Changes requested", "muted"], approved: ["Approved", "ok"] };
 
@@ -788,7 +993,7 @@ if (profile) {
 
   if (role === "admin" || role === "system_admin") {
     const report = clubReportSection(valid(requested) ? requested : [...db.clubs].sort((a, b) => a.name.localeCompare(b.name))[0].id);
-    parts.push(reviewQueueSection(), ...adminSections(), allClubsSection(report), report.section, eventsSyncSection(null, "Upcoming campus events"));
+    parts.push(reviewQueueSection(), formsAdminSection(), ...adminSections(), allClubsSection(report), report.section, eventsSyncSection(null, "Upcoming campus events"));
     if (role === "system_admin") parts.push(settingsSection());
   } else if (role === "advisor") {
     const advised = Auth.advisedClubIds(profile.user.id);

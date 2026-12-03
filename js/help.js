@@ -10,6 +10,7 @@ const FAQ = [
   ["What makes me an \"active\" member?", "You're active in a club if you attended one of its events in the last 31 days, or one of its last two events."],
   ["Who can see which clubs I'm in?", "Only if you turn it on. Member Connections is off by default; you choose whether fellow students can see your clubs, and you can turn it off any time."],
   ["How do I start a club?", "Use the Start a Club page. Fill in the proposal (basics, mission, founding members and advisor, meeting schedule, WSUSA commitments), save drafts as you go, and submit it to WSUSA. A tracker shows where your proposal is."],
+  ["I'm a club president. What forms does WSUSA need?", "WSUSA requires a few forms from every club president. Open the Officer Hub, go to WSUSA forms, download each blank form, and upload your completed copy. You'll see whether each one is awaiting review, accepted or rejected (with WSUSA's reason)."],
   ["I'm an officer. Where are my club's tools?", "Officers, vice presidents and presidents get the Officer Hub link in the header: check-in, attendance, members, events, files and announcements."],
   ["Can I add events to my own calendar?", "Yes. Every event has Add to calendar, which works with Google Calendar or downloads a file for Outlook and Apple Calendar."],
 ];

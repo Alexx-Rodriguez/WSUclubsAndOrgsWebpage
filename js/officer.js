@@ -92,6 +92,7 @@ function jumpNav() {
   for (const [id, label] of [
     ["overview", "Overview"],
     ["profile", "Club profile"],
+    ["forms", "WSUSA forms"],
     ["events", "Events & calendar"],
     ["members", "Members"],
     ["leadership", "Leadership"],
@@ -223,6 +224,68 @@ function profileSection(club, role) {
       draw();
     });
     return form;
+  }
+  draw();
+  return s;
+}
+
+// ---------- WSUSA officer forms (the president submits) ----------
+function fileLink(file, label) {
+  if (!file?.dataUrl) return el("span", "muted-text", file ? `${file.name || file.fileName} (kept as name only in this demo)` : "");
+  const a = el("a", "side-link", label || file.name || file.fileName);
+  a.href = file.dataUrl;
+  a.download = file.name || file.fileName;
+  return a;
+}
+
+function formsSection(club, role) {
+  const s = section("WSUSA forms");
+  s.id = "forms";
+  const isPresident = role === "president";
+  const body = el("div", "report-body");
+  s.append(body);
+  function draw() {
+    const statuses = Forms.statusFor(club.id);
+    const done = Object.values(statuses).filter((r) => r.status === "accepted").length;
+    const intro = el("p", "muted-text", isPresident ? `WSUSA requires these forms from every club president. ${done} of ${Forms.list().length} accepted.` : `Your president submits these forms to WSUSA. ${done} of ${Forms.list().length} accepted.`);
+    const cards = Forms.list().map((f) => {
+      const rec = statuses[f.id];
+      const st = Forms.STATUS[rec.status];
+      const card = el("article", "form-card");
+      card.append(el("strong", "form-title", f.title), el("span", "tile-note", `${f.description} · Due ${f.due}`), UI.badge(st.tone, st.label));
+      const blank = el("p", "tile-note");
+      if (f.template) blank.append("Blank form: ", fileLink(f.template, `Download ${f.template.name}`));
+      else blank.append("Blank form: WSUSA hasn't uploaded it yet.");
+      card.append(blank);
+      if (rec.fileName) card.append(el("p", "tile-note", `Submitted ${rec.at ? fmt.date.format(new Date(rec.at)) : ""}${rec.by ? ` by ${rec.by}` : ""}: ${rec.fileName}`));
+      if (rec.status === "rejected" && rec.note) card.append(el("p", "warn-banner", `WSUSA: ${rec.note}`));
+      if (isPresident && rec.status !== "accepted" && rec.status !== "submitted") {
+        const file = el("input");
+        file.type = "file";
+        file.id = `upload-${f.id}`;
+        file.accept = ".pdf,.doc,.docx,.png,.jpg,.jpeg";
+        const label = el("label", "field");
+        label.htmlFor = file.id;
+        label.append(el("span", "field-label", rec.status === "rejected" ? "Upload a corrected form" : "Upload your completed form"), file, el("span", "tile-note", "PDF, Word or a photo, up to 10 MB"));
+        const err = el("p", "form-error");
+        err.hidden = true;
+        const send = button("Submit to WSUSA", "btn-primary btn-sm align-start", async () => {
+          const chosen = file.files[0];
+          if (!chosen) return Object.assign(err, { textContent: "Choose a file first.", hidden: false });
+          if (chosen.size > 10 * 1024 * 1024) return Object.assign(err, { textContent: "That file is over 10 MB.", hidden: false });
+          send.disabled = true;
+          await Forms.submit(club.id, f.id, chosen, profile.user);
+          draw();
+        });
+        card.append(label, err, send);
+      } else if (!isPresident && rec.status !== "accepted") {
+        card.append(el("p", "muted-text", "Only the club president can submit this form."));
+      }
+      return card;
+    });
+    const grid = el("div", "form-grid-cards");
+    grid.append(...cards);
+    body.replaceChildren(intro, grid, el("p", "muted-text", "Demo: files stay in this browser. Files over 500 KB keep only their name and size."));
   }
   draw();
   return s;
@@ -627,5 +690,5 @@ if (!profile) {
   const role = Auth.clubRole(profile.user.id, clubId);
   const roleLabel = db.membershipsFor(profile.user.id).find((m) => m.clubId === clubId && m.status === "active" && m.role === role).roleLabel;
   document.title = `${club.name} · Officer Hub`;
-  main.append(band(club, roleLabel), jumpNav(), overviewSection(club), profileSection(club, role), eventsSection(club), membersSection(club, role), leadershipSection(club, role), filesSection(club), announcementsSection(club));
+  main.append(band(club, roleLabel), jumpNav(), overviewSection(club), profileSection(club, role), formsSection(club, role), eventsSection(club), membersSection(club, role), leadershipSection(club, role), filesSection(club), announcementsSection(club));
 }

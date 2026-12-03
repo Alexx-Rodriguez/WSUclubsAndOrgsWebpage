@@ -465,15 +465,14 @@
     // Not "most check-ins": that changes day to day and would swap the demo student.
     .find(({ u, mine }) => mine.length >= 3 && mine.length <= 4 && mine.every((m) => m.role === "member" && m.status === "active") && (checkInsByUser.get(u.id) || []).length >= 12).u;
   const healthyIds = new Set(healthyActive.map((c) => c.id));
-  const officerPick = biggest(memberships.filter((m) => m.role === "officer" && m.status === "active" && healthyIds.has(m.clubId) && membershipsFor(m.userId).length <= 5 && membershipsFor(m.userId).every((x) => x.role === "member" || x.id === m.id)));
   const presidentPick = biggest(memberships.filter((m) => m.role === "president" && m.status === "active" && healthyIds.has(m.clubId) && pendingMembers(m.clubId).length > 0 && membershipsFor(m.userId).length <= 5));
   const advisorPick = advisors
     .map((u) => ({ u, n: membershipsFor(u.id).filter((m) => m.role === "advisor").length }))
     .find(({ n }) => n === 3).u;
   const demoProfiles = [
     { key: "student", userId: studentPick.id, roleLabel: "Student", summary: "A member of several clubs. Sees their clubs, events and own attendance." },
-    { key: "officer", userId: officerPick.userId, roleLabel: `Officer (${officerPick.title})`, clubId: officerPick.clubId, summary: "Runs check-in and sees their club's attendance analytics." },
-    { key: "president", userId: presidentPick.userId, roleLabel: "Club President", clubId: presidentPick.clubId, summary: "Full control of one club: members, officers, approvals and hand-off." },
+    // The officer profile is a club president: runs the club and completes WSUSA's officer forms.
+    { key: "officer", userId: presidentPick.userId, roleLabel: "Club Officer (President)", clubId: presidentPick.clubId, summary: "A student who leads a club: check-in, members, approvals, events and WSUSA forms." },
     { key: "advisor", userId: advisorPick.id, roleLabel: "Faculty Advisor", summary: "Full permissions over every club they advise." },
     { key: "admin", userId: "a1", roleLabel: "WSUSA Administrator", summary: "University-wide analytics, approvals and exports for every club." },
     { key: "system_admin", userId: "sys1", roleLabel: "System Administrator", summary: "Everything an administrator sees, plus platform-wide settings." },

@@ -11,20 +11,34 @@
     { page: "index.html", as: null, title: "Every club in one place", text: "Students land here: search, filter and sort all 291 Weber State clubs, and see what's happening this week. No sign-in needed to browse." },
     { page: `club.html?id=${club.id}`, as: "student", title: "A student finds a club", text: `Leah opens ${club.name}: when it meets, upcoming events with RSVP and Add to calendar, its leaders, and the club chat for members.` },
     nextEvent && { page: `checkin.html?event=${nextEvent.id}&sim=1`, as: "student", title: "Checking in takes one scan", text: "At the meeting, Leah points her phone camera at the QR code. She's signed in with WSU and counted, once per event, only while the event is on." },
-    { page: `officer.html?club=${club.id}`, as: "president", title: "Officers see it live", text: "The president runs the club from the Officer Hub: live check-in headcount, attendance by event, member approvals, a club-profile checklist, files and announcements." },
+    { page: `officer.html?club=${club.id}`, as: "officer", title: "Officers see it live", text: "The president runs the club from the Officer Hub: live check-in headcount, attendance by event, member approvals, a club-profile checklist, files and announcements." },
+    { page: `officer.html?club=${club.id}#forms`, as: "officer", title: "Required WSUSA forms", text: "Presidents download WSUSA's required forms and upload completed copies here. If WSUSA rejects one, the reason shows up right on the form so they can fix it and resubmit." },
     { page: "dashboard.html", as: "advisor", title: "Advisors oversee", text: "Faculty advisors get view-only reports for every club, and can assign a new president if a club is left without one." },
-    { page: "dashboard.html", as: "admin", title: "WSUSA sees every club", text: "Active status updates itself from real attendance. WSUSA sees inactive clubs, overdue officer training, incomplete profiles and possible duplicates, and can export any club's attendance." },
+    { page: "dashboard.html", as: "admin", title: "WSUSA sees every club", text: "WSUSA reviews new club proposals and every president's required forms (accept or reject with a reason), sees which clubs are inactive or behind, and downloads PDF reports for any club." },
     { page: "network.html", as: "student", title: "Students find their people", text: "Member Connections shows which clubs fellow students share. It's opt-in and off by default, and small groups are hidden to protect privacy." },
     { page: "start-a-club.html", as: "student", title: "Starting a club is guided", text: "One proposal form replaces paperwork: it warns about similar existing clubs, collects founding members and an advisor, and tracks WSUSA review through to the pilot charter." },
   ].filter(Boolean);
 
-  const urlFor = (step) => (step.as ? `${step.page}${step.page.includes("?") ? "&" : "?"}as=${step.as}` : step.page);
+  const urlFor = (step) => {
+    if (!step.as) return step.page;
+    const [path, hash] = step.page.split("#");
+    return `${path}${path.includes("?") ? "&" : "?"}as=${step.as}${hash ? `#${hash}` : ""}`;
+  };
 
   function go(i) {
     const step = STEPS[i];
     Store.set("tour", i);
     if (!step.as) Store.remove("profile");
-    location.href = urlFor(step);
+    const target = new URL(urlFor(step), location.href);
+    // Same page, different section (#hash): no reload happens, so update the card and scroll ourselves.
+    if (target.pathname === location.pathname && target.search === location.search && target.hash) {
+      history.replaceState(null, "", target.href);
+      document.getElementById(target.hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
+      document.getElementById("tour-card")?.remove();
+      render();
+      return;
+    }
+    location.href = target.href;
   }
 
   function start() {
@@ -45,7 +59,7 @@
     const card = el("aside", "tour-card");
     card.id = "tour-card";
     card.setAttribute("aria-label", "Guided tour");
-    const onPage = location.pathname.endsWith(step.page.split("?")[0]);
+    const onPage = location.pathname.endsWith(step.page.split(/[?#]/)[0]);
     card.append(el("p", "eyebrow", `Guided tour · ${i + 1} of ${STEPS.length}`), el("h2", "tour-title", step.title), el("p", "tour-text", step.text));
     const row = el("div", "dlg-actions");
     if (i > 0) row.append(button("Back", "btn-neutral btn-sm", () => go(i - 1)));
