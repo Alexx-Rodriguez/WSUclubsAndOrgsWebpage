@@ -73,7 +73,8 @@
   function person(id, domain, extra) {
     const first = pick(FIRST);
     const last = pick(LAST);
-    return { id, first, last, name: `${first} ${last}`, email: `${first}${last}${int(10, 99)}@${domain}`.toLowerCase(), ...extra };
+    // Demo addresses say "demo" so they can't be mistaken for (or match) real WSU accounts. Same random draw as before.
+    return { id, first, last, name: `${first} ${last}`, email: `${first}.${last}.demo${int(10, 99)}@${domain}`.toLowerCase(), ...extra };
   }
 
   // People
