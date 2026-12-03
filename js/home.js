@@ -3,7 +3,14 @@ const { $, el, fmt, tile, clubCard, eventRow } = UI;
 const clubs = db.clubs;
 const PAGE = 12;
 
-const state = { q: "", category: "All", activeOnly: false, hasDesc: false, shown: PAGE };
+const state = { q: "", category: "All", activeOnly: false, hasDesc: false, sort: "az", type: "", college: "", day: "", shown: PAGE };
+const SORTS = {
+  az: ["Sorted A–Z", (a, b) => a.name.localeCompare(b.name)],
+  active: ["Most active members first", (a, b) => db.clubStats(b.id).activeMembers - db.clubStats(a.id).activeMembers],
+  rating: ["Highest rated first", (a, b) => (db.clubStats(b.id).rating ?? 0) - (db.clubStats(a.id).rating ?? 0)],
+  members: ["Most members first", (a, b) => db.clubStats(b.id).members - db.clubStats(a.id).members],
+  newest: ["Newest first", (a, b) => b.createdAt - a.createdAt],
+};
 
 function categoryCounts() {
   const counts = clubs.reduce((m, c) => ((m[c.category] = (m[c.category] || 0) + 1), m), {});
@@ -20,9 +27,12 @@ function filtered() {
         (state.category === "All" || c.category === state.category) &&
         (!state.activeOnly || db.clubStatus(c.id).status !== "inactive") &&
         (!state.hasDesc || c.description) &&
+        (!state.type || c.type === state.type) &&
+        (!state.college || c.college === state.college) &&
+        (!state.day || (c.meeting.weekday === Number(state.day) && db.upcomingEvents({ clubId: c.id, limit: 1 }).length > 0)) &&
         (!q || `${c.name} ${c.description} ${c.category} ${c.college}`.toLowerCase().includes(q)),
     )
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => SORTS[state.sort][1](a, b) || a.name.localeCompare(b.name));
 }
 
 function setCategory(name) {
@@ -74,6 +84,7 @@ function renderFilters() {
 function render() {
   const list = filtered();
   $("#grid").replaceChildren(...list.slice(0, state.shown).map(clubCard));
+  $("#sort-label").textContent = SORTS[state.sort][0];
   $("#result-count").textContent = `${list.length} ${list.length === 1 ? "club" : "clubs"}`;
   $("#empty").hidden = list.length > 0;
   $("#more").hidden = list.length <= state.shown;
@@ -116,6 +127,15 @@ $("#more").addEventListener("click", () => {
 });
 $("#try-signin").addEventListener("click", UI.openSignIn);
 $("#category-select").addEventListener("change", (e) => setCategory(e.target.value));
+const colleges = [...new Set(clubs.map((c) => c.college))].sort();
+$("#college-select").append(...colleges.map((c) => Object.assign(el("option", "", c), { value: c })));
+for (const [id, keyName] of [["#sort-select", "sort"], ["#type-select", "type"], ["#college-select", "college"], ["#day-select", "day"]]) {
+  $(id).addEventListener("change", (e) => {
+    state[keyName] = e.target.value;
+    state.shown = PAGE;
+    render();
+  });
+}
 
 renderComingUp();
 renderGlance();

@@ -78,7 +78,7 @@ function band(club, roleLabel) {
   actions.append(
     button("Start QR check-in", "btn-primary", () => openCheckIn(club)),
     button("Export attendance (CSV)", "btn-secondary", () => ClubReport.exportAttendance(club)),
-    button("Download report (PDF)", "btn-secondary", () => window.print()),
+    button("Download report (PDF)", "btn-secondary", () => window.open(`report.html?club=${club.id}`, "_blank", "noopener")),
     button("View public page", "btn-neutral", () => UI.openClub(club)),
   );
   inner.append(actions);
@@ -91,6 +91,7 @@ function jumpNav() {
   nav.setAttribute("aria-label", "Officer Hub sections");
   for (const [id, label] of [
     ["overview", "Overview"],
+    ["profile", "Club profile"],
     ["events", "Events & calendar"],
     ["members", "Members"],
     ["leadership", "Leadership"],
@@ -112,14 +113,135 @@ function overviewSection(club) {
   return s;
 }
 
+// ---------- Club profile completeness ----------
+const EMAIL_OK = /^[^\s@]+@(mail\.)?weber\.edu$/i;
+
+function profileChecks(club) {
+  const edits = Store.get(`profile:${club.id}`, {});
+  const info = UI.clubProfile(club);
+  const docs = UI.clubFiles(club.id);
+  return [
+    ["Description", Boolean(info.description)],
+    ["Club photo", Boolean(edits.image || club.imageUrl)],
+    ["Meeting time", Boolean(info.meeting || db.upcomingEvents({ clubId: club.id, limit: 1 }).length)],
+    ["Contact email", Boolean(info.email)],
+    ["Constitution linked", docs.some((d) => d.url && /constitution/i.test(d.title)) || Boolean(edits.constitution)],
+    ["Social links", Object.values(info.social).some(Boolean)],
+    ["At least 2 officers", db.clubLeaders(club.id).filter((l) => l.role !== "advisor").length >= 2],
+  ];
+}
+
+function profileSection(club, role) {
+  const canEdit = Auth.CLUB_ROLES.indexOf(role) >= Auth.CLUB_ROLES.indexOf("vp");
+  const s = section("Club profile");
+  s.id = "profile";
+  const body = el("div", "report-body");
+  s.append(body);
+  function draw() {
+    const checks = profileChecks(club);
+    const done = checks.filter(([, ok]) => ok).length;
+    const pct = Math.round((done / checks.length) * 100);
+    const meter = el("div", "complete-meter");
+    meter.setAttribute("role", "progressbar");
+    meter.setAttribute("aria-valuenow", String(pct));
+    meter.setAttribute("aria-valuemin", "0");
+    meter.setAttribute("aria-valuemax", "100");
+    meter.setAttribute("aria-label", "Club page completeness");
+    const fill = el("span", "overlap-fill");
+    fill.style.width = `${Math.max(2, pct)}%`;
+    meter.append(fill);
+    const list = el("ul", "perm-list");
+    list.append(...checks.map(([label, ok]) => {
+      const li = el("li");
+      li.append(badge(ok ? "ok" : "muted", ok ? `${label}: done` : `${label}: missing`));
+      return li;
+    }));
+    const head = el("p", "results-count", `Your club page is ${pct}% complete`);
+    const parts = [head, meter, el("p", "muted-text", pct === 100 ? "Nice: students see a complete club page." : "Complete pages get more members. Fill in what's missing below."), list];
+    if (canEdit) parts.push(editForm());
+    else parts.push(el("p", "info-box", "The VP, president or faculty advisor can edit the club profile."));
+    body.replaceChildren(...parts);
+  }
+  function editForm() {
+    const edits = Store.get(`profile:${club.id}`, {});
+    const info = UI.clubProfile(club);
+    const form = el("form", "hub-form");
+    form.noValidate = true;
+    const desc = el("textarea", "input textarea");
+    desc.rows = 4;
+    desc.maxLength = 1200;
+    desc.value = info.description || "";
+    const meeting = input("text", { value: edits.meeting || "", placeholder: "e.g. Tuesdays · 6:00 PM · Shepherd Union 404" });
+    const email = input("email", { value: edits.email || "", placeholder: "club@mail.weber.edu" });
+    const photo = input("file", { accept: "image/png,image/jpeg,image/webp" });
+    const grid = el("div", "form-grid");
+    grid.append(field("Meeting time", meeting, "Leave empty to use your calendar"), field("Contact email", email, "A WSU address"), field("Club photo", photo, "JPG or PNG, up to 400 KB (demo: stays in this browser)"));
+    const showError = (msg) => {
+      err.textContent = msg;
+      err.hidden = !msg;
+    };
+    const err = el("p", "form-error");
+    err.hidden = true;
+    photo.addEventListener("change", () => {
+      const f = photo.files[0];
+      if (!f) return;
+      if (f.size > 400 * 1024) return showError("That photo is over 400 KB. Choose a smaller image.");
+      const reader = new FileReader();
+      reader.onload = () => {
+        Store.set(`profile:${club.id}`, { ...Store.get(`profile:${club.id}`, {}), image: reader.result });
+        showError("");
+        draw();
+      };
+      reader.readAsDataURL(f);
+    });
+    // Social links: each must be a real link for that site
+    const SOCIAL_RULES = {
+      instagram: [/^https:\/\/(www\.)?instagram\.com\/[\w.]+\/?$/i, "https://instagram.com/yourclub"],
+      tiktok: [/^https:\/\/(www\.)?tiktok\.com\/@[\w.]+\/?$/i, "https://tiktok.com/@yourclub"],
+      discord: [/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+\/?$/i, "https://discord.gg/invitecode"],
+      website: [/^https:\/\/[^\s]+\.[^\s]+$/i, "https://yourclub.org"],
+    };
+    const socialInputs = {};
+    const sGrid = el("div", "form-grid");
+    for (const s of UI.SOCIAL) {
+      socialInputs[s.key] = input("url", { value: info.social[s.key] || "", placeholder: SOCIAL_RULES[s.key][1] });
+      sGrid.append(field(s.label, socialInputs[s.key]));
+    }
+    const saveBtn = button("Save profile", "btn-primary");
+    saveBtn.type = "submit";
+    form.append(el("h3", "h3-sub", "Edit club profile"), field("Description", desc, "What students see first on your club page"), grid, el("h4", "field-label", "Social media"), sGrid, err, saveBtn);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (email.value.trim() && !EMAIL_OK.test(email.value.trim())) return showError("Use a WSU email address (@weber.edu or @mail.weber.edu).");
+      const social = {};
+      for (const s of UI.SOCIAL) {
+        const v = socialInputs[s.key].value.trim();
+        if (v && !SOCIAL_RULES[s.key][0].test(v)) return showError(`That ${s.label} link doesn't look right. Use the format ${SOCIAL_RULES[s.key][1]}.`);
+        if (v) social[s.key] = v;
+      }
+      Store.set(`profile:${club.id}`, { ...Store.get(`profile:${club.id}`, {}), description: desc.value.trim(), meeting: meeting.value.trim(), email: email.value.trim(), social });
+      draw();
+    });
+    return form;
+  }
+  draw();
+  return s;
+}
+
 // ---------- Events & Google Calendar (demo) ----------
 function eventsSection(club) {
   const s = section("Events & Google Calendar");
   s.id = "events";
-  s.append(demoNote("Demo: in the live site, events you publish here sync to the club's Google Calendar, and members who subscribed see them automatically."));
+  const calendarId = Google.config.clubCalendars?.[club.id];
+  const liveCal = Google.isLive() && Boolean(calendarId);
+  if (!liveCal) s.append(demoNote("Demo: once Google is set up (see README), events you publish here go straight to the club's Google Calendar, and members who subscribed see them automatically."));
 
-  const status = el("div", "tile tile-ok");
-  status.append(el("span", "tile-label", "Club calendar"), badge("ok", "Connected to Google Calendar (demo)"), el("span", "tile-note", "Calendar ID: [club calendar ID] · Members subscribe from the club page"));
+  const status = el("div", liveCal ? "tile tile-ok" : "tile");
+  status.append(
+    el("span", "tile-label", "Club calendar"),
+    liveCal ? badge("ok", "Connected to Google Calendar") : badge("muted", "Not connected yet (demo)"),
+    el("span", "tile-note", `Calendar ID: ${calendarId || "[club calendar ID]"} · Members subscribe from the club page`),
+  );
   s.append(status);
 
   const upcoming = db.upcomingEvents({ clubId: club.id, limit: 4 });
@@ -135,7 +257,7 @@ function eventsSection(club) {
       date.append(el("div", "event-month", fmt.month.format(start)), el("div", "event-day", fmt.day.format(start)));
       const info = el("div", "event-info");
       info.append(el("span", "event-title", p.title), el("span", "event-meta", `${fmt.when.format(start)} · ${p.location}${p.repeat !== "none" ? ` · Repeats ${p.repeat}` : ""}`));
-      li.append(date, info, badge("ok", "Published to Google Calendar (demo)"));
+      li.append(date, info, badge("ok", p.live ? "Published to Google Calendar" : "Published (demo)"));
       return li;
     });
     list.replaceChildren(...mine, ...upcoming.map((ev) => eventRow(ev, { showClub: false, calendar: true })));
@@ -166,11 +288,43 @@ function eventsSection(club) {
     if (start < db.now) return showError("That date has already passed. Pick a future date.");
     if (!location.value.trim()) return showError("Add a location so members can find it.");
     showError("");
-    published.unshift({ title: title.value.trim(), start: start.toISOString(), location: location.value.trim(), repeat: repeat.value });
-    Store.set(`events:${club.id}`, published);
-    form.reset();
-    time.value = "18:00";
-    drawList();
+    const ev = { title: title.value.trim(), start, end: new Date(start.getTime() + 60 * 60 * 1000), location: location.value.trim(), repeat: repeat.value };
+    // Confirm what will be written, and where, before anything goes to Google.
+    form.querySelector(".confirm-box")?.remove();
+    const box = el("div", "confirm-box");
+    box.append(
+      UI.definitionList([
+        ["Event", ev.title],
+        ["When", `${fmt.longDate.format(ev.start)}, ${fmt.time.format(ev.start)}${ev.repeat !== "none" ? ` · repeats ${ev.repeat}` : ""}`],
+        ["Where", ev.location],
+        ["Calendar", liveCal ? `${club.name} Google Calendar` : `${club.name} calendar (demo)`],
+        ["Access requested", Google.SCOPE_TEXT[Google.SCOPES.calendar]],
+      ]),
+    );
+    const row = el("div", "dlg-actions");
+    const confirm = button("Confirm and publish", "btn-primary", async () => {
+      confirm.disabled = true;
+      if (liveCal) {
+        try {
+          const rule = { weekly: ["RRULE:FREQ=WEEKLY"], "every other week": ["RRULE:FREQ=WEEKLY;INTERVAL=2"] }[ev.repeat];
+          await Google.insertEvent({ ...ev, description: `${club.name} · posted from the WSU Clubs Officer Hub`, recurrence: rule }, calendarId);
+        } catch (err) {
+          box.append(el("p", "form-error", `Not published: ${err.message}`));
+          confirm.disabled = false;
+          return;
+        }
+      }
+      published.unshift({ title: ev.title, start: ev.start.toISOString(), location: ev.location, repeat: ev.repeat, live: liveCal });
+      Store.set(`events:${club.id}`, published);
+      box.remove();
+      form.reset();
+      time.value = "18:00";
+      drawList();
+    });
+    const cancel = button("Edit", "btn-neutral", () => box.remove());
+    row.append(confirm, cancel);
+    box.append(row);
+    form.append(box);
   });
   s.append(form);
   return s;
@@ -403,6 +557,17 @@ function openCheckIn(club) {
   qr.setAttribute("aria-label", "QR code placeholder for this event");
   qr.innerHTML = `<svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2"/></svg>`;
   qr.append(el("span", "club-image-label", "QR code for this event"), el("span", "club-image-note", "Students scan it with their phone camera"));
+  if (next) {
+    // The QR code encodes this link; students land on the check-in page.
+    const url = `checkin.html?event=${next.id}`;
+    const linkBox = el("p", "muted-text checkin-link");
+    const open = el("a", "side-link", Prefs.demo() ? "Demo: open it as a student" : "Check-in link");
+    open.href = Prefs.demo() ? `${url}&sim=1&as=student` : url;
+    open.target = "_blank";
+    open.rel = "noopener";
+    linkBox.append(`Code opens ${url} · `, open);
+    qr.append(linkBox);
+  }
 
   const live = el("div", "checkin-live");
   const count = el("span", "tile-value checkin-count", "0");
@@ -462,5 +627,5 @@ if (!profile) {
   const role = Auth.clubRole(profile.user.id, clubId);
   const roleLabel = db.membershipsFor(profile.user.id).find((m) => m.clubId === clubId && m.status === "active" && m.role === role).roleLabel;
   document.title = `${club.name} · Officer Hub`;
-  main.append(band(club, roleLabel), jumpNav(), overviewSection(club), eventsSection(club), membersSection(club, role), leadershipSection(club, role), filesSection(club), announcementsSection(club));
+  main.append(band(club, roleLabel), jumpNav(), overviewSection(club), profileSection(club, role), eventsSection(club), membersSection(club, role), leadershipSection(club, role), filesSection(club), announcementsSection(club));
 }

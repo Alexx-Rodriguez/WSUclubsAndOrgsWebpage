@@ -95,14 +95,16 @@
     const health = roll < 0.68 ? "healthy" : roll < 0.83 ? "fading" : roll < 0.93 ? "dormant" : "new";
     const typeRoll = rand();
     const type = typeRoll < 0.6 ? "Registered" : typeRoll < 0.85 ? "Sponsored" : "Affiliate";
-    const broad = ["Academic & Professional", "Honor Society"].includes(src.category);
-    const college = src.category === "Arts & Performance" ? COLLEGES[3] : broad || chance(0.3) ? pick(COLLEGES) : chance(0.5) ? "University-wide" : "Independent";
+    const group = src.group || src.category; // original draft category: keeps the generated data stable
+    const broad = ["Academic & Professional", "Honor Society"].includes(group);
+    const college = group === "Arts & Performance" ? COLLEGES[3] : broad || chance(0.3) ? pick(COLLEGES) : chance(0.5) ? "University-wide" : "Independent";
     const createdAt = health === "new" ? addDays(new Date("2026-09-01T00:00:00"), int(0, 40)) : addDays(new Date("2026-01-01T00:00:00"), -int(400, 3000));
     return {
       id: src.id,
       name: src.name,
       description: src.description,
       category: src.category,
+      group,
       type,
       college,
       department: type === "Sponsored" ? `[Department]` : null,
@@ -169,14 +171,14 @@
   };
   const byCategory = new Map();
   for (const c of clubs) {
-    if (!byCategory.has(c.category)) byCategory.set(c.category, []);
-    byCategory.get(c.category).push(c);
+    if (!byCategory.has(c.group)) byCategory.set(c.group, []);
+    byCategory.get(c.group).push(c);
   }
   const memberSnapshot = memberships.filter((m) => m.role === "member" && m.status === "active");
   const joined = new Set(memberships.map((m) => `${m.userId}|${m.clubId}`));
   const sisters = new Map(
     clubs.map((c) => {
-      const pool = byCategory.get(c.category).filter((x) => x.id !== c.id && x.health !== "dormant");
+      const pool = byCategory.get(c.group).filter((x) => x.id !== c.id && x.health !== "dormant");
       return [c.id, [pool[Math.floor(affRand() * pool.length)], pool[Math.floor(affRand() * pool.length)]].filter(Boolean)];
     }),
   );
@@ -193,7 +195,7 @@
   const events = [];
   let eventId = 0;
   for (const club of clubs) {
-    const titles = TITLES[club.category] || TITLES["Academic & Professional"];
+    const titles = TITLES[club.group] || TITLES["Academic & Professional"];
     const terms = club.health === "new" ? [CONFIG.semesters[2]] : club.health === "dormant" ? [] : [CONFIG.semesters[1], CONFIG.semesters[2]];
     for (const term of terms) {
       let day = new Date(Math.max(term.start, club.createdAt));
@@ -564,8 +566,105 @@
   }
   const fmtDay = (d) => d.toLocaleDateString("en-US", { weekday: "long", hour: "numeric", minute: "2-digit" });
 
+  // ---------- Notifications, activity and chat spaces (demo) ----------
+  const hoursAgo = (h) => new Date(NOW.getTime() - h * 60 * 60 * 1000);
+  const WSUSA_NOTICES = [
+    { title: "Officer training closes Friday", body: "Officers with pending training must finish it to keep their role this semester." },
+    { title: "Club renewal window is open", body: "Presidents: confirm your roster and advisor for Spring 2027 by [WSUSA deadline]." },
+  ];
+
+  /** In-app notifications for a person: reminders for their clubs' events this week, club announcements, WSUSA notices. */
+  function notificationsFor(userId) {
+    const mine = memberClubs(userId).map((m) => m.clubId);
+    const items = [];
+    for (const clubId of mine) {
+      const next = (eventsByClub.get(clubId) || []).find((e) => e.start > NOW && e.start - NOW < 7 * DAY);
+      if (next) items.push({ id: `ev-${next.id}`, type: "reminder", clubId, title: `${next.title} · ${clubById.get(clubId).name}`, body: `${fmtDay(next.start)} in ${next.building} ${next.room}.`, at: hoursAgo(2 + (clubId % 20)) });
+      const announcement = clubChat(clubId).filter((m) => m.roleLabel !== "Member").pop();
+      if (announcement) items.push({ id: `an-${clubId}-${announcement.at.getTime()}`, type: "announcement", clubId, title: `${clubById.get(clubId).name}`, body: announcement.text, at: announcement.at });
+    }
+    WSUSA_NOTICES.forEach((n, i) => items.push({ id: `wsusa-${i}`, type: "announcement", clubId: null, title: `WSUSA: ${n.title}`, body: n.body, at: hoursAgo(20 + i * 30) }));
+    return items.sort((a, b) => b.at - a.at);
+  }
+
+  /** Campus activity, aggregated so no individual student is named. */
+  function activityFeed() {
+    const items = [];
+    const recent = events.filter((e) => e.start <= NOW).slice(-14);
+    for (const e of recent) {
+      const n = (checkInsByEvent.get(e.id) || []).length;
+      if (n) items.push({ kind: "check-in", at: new Date(Math.min(NOW, e.start.getTime() + 15 * 60 * 1000)), club: clubById.get(e.clubId), text: `${n} students checked in to ${e.title}`, place: `${e.building} ${e.room}` });
+    }
+    const upcoming = events.filter((e) => e.start > NOW).slice(0, 12);
+    upcoming.slice(0, 5).forEach((e, i) => items.push({ kind: "rsvp", at: hoursAgo(0.3 + i * 0.7), club: clubById.get(e.clubId), text: `${3 + ((e.id.length * 7 + i) % 9)} new RSVPs for ${e.title}`, place: `${e.building} ${e.room}` }));
+    upcoming.slice(5, 7).forEach((e, i) => items.push({ kind: "room", at: hoursAgo(1.5 + i * 2), club: clubById.get(e.clubId), text: `${e.title} moved to ${BUILDINGS[(i + 3) % BUILDINGS.length]} ${200 + i * 15}`, place: null }));
+    items.push({ kind: "wsusa", at: hoursAgo(5), club: null, text: `WSUSA: ${WSUSA_NOTICES[1].title}`, place: null });
+    return items.sort((a, b) => b.at - a.at);
+  }
+
+  // Campus-wide Chat spaces for the Spaces Hub (names from the requirements list; demo content).
+  const CAMPUS_SPACES = [
+    { id: "wsusa-general", name: "WSUSA General Assembly", kind: "Campus leadership", lines: ["Agenda for Thursday's assembly is posted in the shared drive.", "Reminder: club funding requests are due before the next assembly.", "Thanks to everyone who volunteered at the involvement fair!"] },
+    { id: "student-senate", name: "Student Senate", kind: "Campus leadership", lines: ["Senate meets Tuesday at noon.", "Please review the draft club policy before the vote.", "Minutes from last week are attached."] },
+    { id: "outdoor-leaders", name: "Outdoor Program Leaders", kind: "Campus leadership", lines: ["Trip roster for Saturday is full.", "Gear checkout moves to the morning this week.", "Who can cover the Sunday hike?"] },
+    { id: "cs-club", name: "Computer Science Club", kind: "Club", lines: ["Hack night this Friday, bring a laptop!", "Slides from the Git workshop are up.", "Anyone want to form a team for the coding contest?"] },
+  ];
+
+  function spaceMessages(spaceId) {
+    const space = CAMPUS_SPACES.find((s) => s.id === spaceId);
+    if (!space) return [];
+    let seed = spaceId.length * 131;
+    const r = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    return space.lines.map((text, i) => ({ user: students[Math.floor(r() * students.length)], roleLabel: i === 0 ? "Organizer" : "Member", text, at: hoursAgo((space.lines.length - i) * 9 + r() * 4) }));
+  }
+
+  /** Club pairs WSUSA should review as possible duplicates (real club names, so this is real analysis). */
+  function possibleDuplicates() {
+    const STOP = new Set(["the", "of", "at", "and", "for", "in", "a", "club", "clubs", "society", "association", "student", "students", "chapter", "organization", "wsu", "weber", "state", "university", "group", "national", "american", "us", "honor", "honors", "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"]);
+    const acronyms = (n) => [...n.matchAll(/\(([A-Z][A-Za-z&]{1,7})\)/g)].map((m) => m[1].toUpperCase());
+    const tokens = (n) => new Set(n.toLowerCase().replace(/\([^)]*\)/g, " ").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w && !STOP.has(w)));
+    const prepared = clubs.map((c) => ({ c, t: tokens(c.name), a: acronyms(c.name) }));
+    const pairs = [];
+    for (let i = 0; i < prepared.length; i++) {
+      for (let j = i + 1; j < prepared.length; j++) {
+        const A = prepared[i], B = prepared[j];
+        const inter = [...A.t].filter((x) => B.t.has(x)).length;
+        const union = new Set([...A.t, ...B.t]).size || 1;
+        const same = A.t.size >= 1 && A.t.size === B.t.size && inter === A.t.size;
+        const sameAcr = A.a.some((x) => B.a.includes(x)) && inter >= 1;
+        if (same || (inter >= 2 && inter / union > 0.5) || sameAcr) pairs.push({ a: A.c, b: B.c, reason: same ? "Same name once filler words are removed" : sameAcr ? "Same acronym" : "Very similar names" });
+      }
+    }
+    return pairs;
+  }
+
+  // Sample new-club proposals waiting for WSUSA review (demo), so the review queue isn't empty.
+  const SAMPLE_PROPOSALS = [
+    { id: "sample-1", name: "Wildcat Climbing Collective", category: "Recreational", type: "Registered", mission: "Weekly bouldering at the Swenson wall, beginner clinics, and weekend climbing trips in Ogden Canyon for students of every skill level.", days: 3 },
+    { id: "sample-2", name: "Women in Computing", category: "Academic", type: "Sponsored", mission: "A community for women and non-binary students in computing: mentoring, resume reviews, and trips to regional tech conferences.", days: 5 },
+    { id: "sample-3", name: "Board Game Design Guild", category: "Arts & Performance", type: "Affiliate", mission: "Students who design, prototype and playtest their own tabletop games, ending each semester with a public game night.", days: 1 },
+  ].map((p, i) => ({
+    ...p,
+    status: "review",
+    submittedAt: hoursAgo(p.days * 24),
+    founders: [0, 1, 2].map((k) => {
+      const u = students[(i * 37 + k * 11) % students.length];
+      return { name: u.name, email: u.email, role: ["President", "Vice President", "Treasurer"][k] };
+    }),
+    advisor: { name: advisors[i * 7].name, email: advisors[i * 7].email, department: advisors[i * 7].college },
+  }));
+
   window.MockDB = {
     now: NOW,
+    sampleProposals: SAMPLE_PROPOSALS,
+    possibleDuplicates,
+    notificationsFor,
+    activityFeed,
+    campusSpaces: CAMPUS_SPACES,
+    spaceMessages,
     clubChat,
     memberClubs,
     clubOverlap,

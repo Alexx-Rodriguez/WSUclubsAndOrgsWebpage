@@ -13,6 +13,11 @@
     { key: "150", label: "Extra large (150%)" },
   ];
 
+  // Demo mode shows presenter tools (guided tour, reset, simulated event time). ?demo=1 or ?demo=0 sets it.
+  const fromUrl = new URLSearchParams(location.search).get("demo");
+  if (fromUrl === "1" || fromUrl === "0") Store.set("demoMode", fromUrl === "1");
+  const demo = () => Store.get("demoMode", false);
+
   function apply() {
     const theme = Store.get("theme", "light");
     const size = Store.get("textSize", "100");
@@ -26,5 +31,9 @@
   }
 
   apply();
-  window.Prefs = { THEMES, SIZES, set, theme: () => document.documentElement.dataset.theme, size: () => document.documentElement.dataset.text };
+  function setDemo(on) {
+    Store.set("demoMode", Boolean(on));
+  }
+
+  window.Prefs = { THEMES, SIZES, set, demo, setDemo, theme: () => document.documentElement.dataset.theme, size: () => document.documentElement.dataset.text };
 })();

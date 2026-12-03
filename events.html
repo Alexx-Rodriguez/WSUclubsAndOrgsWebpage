@@ -61,8 +61,13 @@
         <section aria-label="Events" class="results">
           <div class="results-head">
             <p class="results-count" id="ev-count" aria-live="polite"></p>
-            <span class="results-sort">Soonest first</span>
+            <div class="view-toggle" role="group" aria-label="View">
+              <button type="button" class="btn btn-sm filter-tab" id="view-list" aria-pressed="true">List</button>
+              <button type="button" class="btn btn-sm filter-tab" id="view-month" aria-pressed="false">Month</button>
+            </div>
           </div>
+          <div id="day-filter" class="info-box" hidden></div>
+          <div id="ev-month" hidden></div>
           <div id="ev-groups"></div>
           <div class="empty" id="ev-empty" hidden>No events match. Try a wider date range or another keyword.</div>
           <div class="more"><button class="btn btn-secondary" id="ev-more" type="button">Show more events</button></div>
@@ -76,7 +81,10 @@
   <script src="data/clubs.js"></script>
   <script src="data/mock.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/google-config.js"></script>
+  <script src="js/google.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/events.js"></script>
+  <script src="js/tour.js"></script>
 </body>
 </html>

@@ -15,9 +15,21 @@
 
   // Oversight roles: they watch over clubs but don't run them, so no Officer Hub.
   const OVERSIGHT_CAPABILITIES = {
-    advisor: ["See a view-only report for every club, active or not", "Assign a new president for clubs you advise", "Download attendance for clubs you advise (CSV)"],
-    admin: ["See a view-only report for every club, active or not", "Download any club's attendance (CSV)", "See university-wide analytics", "Approve new clubs and funding", "Set officer training requirements"],
-    system_admin: ["Change platform-wide settings and rules", "Turn features on and off", "Add administrators"],
+    advisor: [
+      "Faculty oversight of chartered student organizations",
+      "View comprehensive attendance and retention reports",
+      "Assign new student presidents if a club is vacant",
+      "Verify club alignment with university policies",
+      "Download semester activity data for accreditation",
+    ],
+    admin: [
+      "University-wide clubs & organizations administration",
+      "Review and charter new club applications",
+      "Allocate WSUSA student activity grant funding",
+      "Monitor inactive organizations and pilot periods",
+    ],
+    // Platform settings stay with system administrators (decided earlier; WSUSA admins can't change them).
+    system_admin: ["Manage platform-wide configurations and rules", "Turn features on and off", "Add administrators"],
   };
   const NO_HUB = "Use the Officer Hub (student leaders only)";
 
@@ -32,7 +44,7 @@
 
   /** Capabilities and locks for advisors and admins. */
   function oversightPermissions(userRole) {
-    if (userRole === "advisor") return { can: OVERSIGHT_CAPABILITIES.advisor, locked: [NO_HUB, "Download attendance for clubs you don't advise"] };
+    if (userRole === "advisor") return { can: OVERSIGHT_CAPABILITIES.advisor, locked: [NO_HUB, "Download data for clubs you don't advise"] };
     if (userRole === "admin") return { can: OVERSIGHT_CAPABILITIES.admin, locked: [NO_HUB, ...OVERSIGHT_CAPABILITIES.system_admin] };
     if (userRole === "system_admin") return { can: [...OVERSIGHT_CAPABILITIES.admin, ...OVERSIGHT_CAPABILITIES.system_admin], locked: [NO_HUB] };
     return null;
@@ -85,13 +97,14 @@
     const fromUrl = new URLSearchParams(location.search).get("as");
     const key = fromUrl || Store.get("profile", null);
     const profile = db.demoProfiles.find((p) => p.key === key);
-    if (profile && fromUrl) Store.set("profile", profile.key); // a shared ?as= link keeps you signed in across pages
+    // A shared ?as= link keeps you signed in across pages; demo previews (&sim=1) don't switch who's signed in.
+    if (profile && fromUrl && !new URLSearchParams(location.search).has("sim")) Store.set("profile", profile.key);
     return profile ? { ...profile, user: db.getUser(profile.userId) } : null;
   }
 
-  function signIn(key) {
+  function signIn(key, returnTo) {
     Store.set("profile", key);
-    location.href = `dashboard.html?as=${encodeURIComponent(key)}`;
+    location.href = returnTo || `dashboard.html?as=${encodeURIComponent(key)}`;
   }
 
   function signOut() {

@@ -63,6 +63,39 @@
             <legend class="field-label">Category</legend>
             <div id="filter-list"></div>
           </fieldset>
+          <label class="field" for="sort-select">
+            <span class="field-label">Sort by</span>
+            <select id="sort-select" class="input">
+              <option value="az">Name (A–Z)</option>
+              <option value="active">Most active members</option>
+              <option value="rating">Highest rated</option>
+              <option value="members">Most members</option>
+              <option value="newest">Newest</option>
+            </select>
+          </label>
+          <label class="field" for="type-select">
+            <span class="field-label">Club type</span>
+            <select id="type-select" class="input">
+              <option value="">Any type</option>
+              <option>Registered</option>
+              <option>Sponsored</option>
+              <option>Affiliate</option>
+            </select>
+          </label>
+          <label class="field" for="college-select">
+            <span class="field-label">College</span>
+            <select id="college-select" class="input"><option value="">Any college</option></select>
+          </label>
+          <label class="field" for="day-select">
+            <span class="field-label">Meets on</span>
+            <select id="day-select" class="input">
+              <option value="">Any day</option>
+              <option value="1">Monday</option>
+              <option value="2">Tuesday</option>
+              <option value="3">Wednesday</option>
+              <option value="4">Thursday</option>
+            </select>
+          </label>
           <div class="checks">
             <label class="check">
               <input type="checkbox" id="active-only">
@@ -78,7 +111,7 @@
         <section aria-label="Results" class="results">
           <div class="results-head">
             <p class="results-count" id="result-count" aria-live="polite"></p>
-            <span class="results-sort">Sorted A–Z</span>
+            <span class="results-sort" id="sort-label">Sorted A–Z</span>
           </div>
           <div class="grid" id="grid"></div>
           <div class="empty" id="empty" hidden>
@@ -119,7 +152,7 @@
         <div class="cta-copy">
           <h2 class="cta-title">Don't see your club? Start one.</h2>
           <p>The whole registration process, step by step, with WSUSA contacts and required forms in one place.</p>
-          <a href="#start" class="btn btn-white">How to start a club</a>
+          <a href="start-a-club.html" class="btn btn-white">How to start a club</a>
         </div>
         <ol class="cta-steps">
           <li><span class="step-num">1</span>Gather founding members [minimum per WSUSA policy]</li>
@@ -136,7 +169,10 @@
   <script src="data/clubs.js"></script>
   <script src="data/mock.js"></script>
   <script src="js/auth.js"></script>
+  <script src="js/google-config.js"></script>
+  <script src="js/google.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/home.js"></script>
+  <script src="js/tour.js"></script>
 </body>
 </html>

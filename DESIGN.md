@@ -31,7 +31,7 @@ brand or ink backgrounds.
 | `--color-sand` | `#F4F1EE` | Warm bands: hero/page-title band, sidebars, selected filter, info boxes |
 | `--color-placeholder` | `#EDE7E1` | Empty image slots |
 | `--color-line` | `#E2DCD5` | 1px borders and row dividers |
-| `--color-line-strong` | `#CFC6BD` | Input borders, secondary button borders, dashed placeholders |
+| `--color-line-strong` | `#938980` | Input borders, secondary button borders, dashed placeholders (3:1 on white and sand) |
 | `--color-ok` | `#1F6B45` | "Active" status |
 | `--color-warn` | `#8A4B00` | "Pilot period" / needs-attention status |
 | `--color-footer-text` | `#D9D3DE` | Footer text on the ink background |
@@ -46,7 +46,6 @@ Users pick Light, Dark or High contrast, and a text size (90/100/125/150%), from
   use `--color-brand`. Dark mode lightens the text token and the fill token separately.
 - The footer uses `--color-footer-bg`, never `--color-ink` (ink turns light in dark mode).
 - Any new color pair must meet WCAG AA in all three themes: 4.5:1 for text, 3:1 for fills and input borders.
-  Known gap: the light theme's `--color-line-strong` input border is 1.68:1, below 3:1.
 - No read-aloud and no color-blindness filters (decided). Never use color alone to carry meaning.
 
 ## Typography
@@ -124,11 +123,17 @@ with `@font-face` at the top of `styles.css`.
   hairline gridlines, the peak value labelled, hover tooltip on every bar. Every chart has a table or CSV export
   showing the same numbers. One y-axis only.
 
+- **Confirmation box** (`.confirm-box` + `UI.definitionList()`): shown before anything is written to Google or sent;
+  lists what, where, from whom, and the Google access requested.
+- **Drawer** (`dialog.dlg-drawer`): right-side panel for notifications and activity; 4px brand top border.
+- **Club card actions**: the card title is a button stretched over the card (`.card-open`); secondary actions such as
+  "Message officers" (`.card-message`) sit above it. Never nest buttons.
+
 ## Rules
 
 - Use only the tokens above; add a new token to `:root` in `styles.css` if truly needed.
 - Corners: 4px on buttons and inputs; cards and panels have **no** radius. Nothing is fully rounded.
-- Accent through **top borders** (4px brand), never left-border cards or gradients.
+- Accent through **top borders** (4px brand), never left-border cards or gradients. Unread or selected items use the sand background.
   (The sidebar filter list's left border is a selection marker, not a card accent.)
 - Icons: simple inline stroke SVGs with `aria-hidden="true"`. No emoji.
 - Accessibility: real `<button>`/`<a>`/`<label>`, touch targets ≥44px, `:focus-visible`
@@ -148,3 +153,7 @@ with `@font-face` at the top of `styles.css`.
 - `officer.html` + `js/officer.js`: Officer Hub (student leaders only), forms, Google demo screens, print/PDF
 - `js/club-report.js`: club overview tiles + chart, attendance table, leadership table, attendance CSV (shared by hub and reports)
 - `js/store.js` / `js/prefs.js`: demo storage and display preferences
+- `js/google.js` / `js/google-config.js`: Google sign-in, Calendar and Chat (demo fallback)
+- `network.html` + `js/network.js`, `messages.html` + `js/messages.js`, `start-a-club.html` + `js/start.js`
+- `club.html` + `js/club.js` (full club page from `UI.clubView()`), `checkin.html` + `js/checkin.js` (check-in card), `help.html` + `js/help.js` (FAQ with `<details>`)
+- `js/tour.js`: guided tour card (Demo mode)

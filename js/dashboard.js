@@ -6,22 +6,66 @@ const profile = Auth.currentProfile();
 const main = $("#main");
 
 // ---------- Page band ----------
+const ROLE_TAG = { student: "student", advisor: "advisor", admin: "admin", system_admin: "system admin" };
+
+/** Google Workspace connection card: Calendar and Chat, with connect / disconnect. */
+function googleCard() {
+  const card = el("aside", "google-card");
+  card.setAttribute("aria-label", "Google Workspace account");
+  const draw = () => {
+    const rows = [
+      ["calendar", "Google Calendar", "Sync club events to your calendar"],
+      ["chat", "Google Chat", "Read and reply to club spaces"],
+    ].map(([service, name, note]) => {
+      const on = Google.isConnected(service);
+      const row = el("div", "google-row");
+      const text = el("div", "google-text");
+      text.append(el("strong", "", name), badge(on ? "ok" : "muted", on ? "Connected" : "Not connected"), el("span", "tile-note", note));
+      const action = on
+        ? button("Disconnect", "btn-neutral btn-sm", () => {
+            Google.disconnect(service);
+            draw();
+          })
+        : button(Google.isLive() ? "Sign in with Google" : "Connect", "btn-secondary btn-sm", async () => {
+            try {
+              await Google.connect(service);
+            } catch (err) {
+              status.textContent = `Couldn't connect: ${err.message}`;
+            }
+            draw();
+          });
+      action.setAttribute("aria-label", `${on ? "Disconnect" : "Connect"} ${name}`);
+      row.append(text, action);
+      return row;
+    });
+    const status = el("p", "tile-note", Google.isLive() ? `Signed in as ${profile.user.email}` : "Demo mode: no real Google account is used.");
+    card.replaceChildren(el("span", "tile-label", "Google Workspace"), ...rows, status);
+  };
+  draw();
+  return card;
+}
+
 function pageBand() {
   const band = el("section", "hero page-band");
   const inner = el("div", "container hero-inner");
   if (!profile) {
     inner.append(el("p", "eyebrow", "Dashboard"), el("h1", "page-title", "Sign in to see your dashboard"), el("p", "hero-lede", "Pick a demo profile to see what students, officers, advisors and WSUSA administrators each see."));
     inner.append(button("Choose a demo profile", "btn-primary btn-lg align-start", UI.openSignIn));
-  } else {
-    inner.append(el("p", "eyebrow", `Dashboard · ${profile.roleLabel}`), el("h1", "page-title", `Welcome back, ${profile.user.first}`));
-    const lede = el("p", "hero-lede", `Signed in as ${profile.user.email} through WSU single sign-on (demo). `);
-    const sw = el("button", "link-inline", "Switch profile");
-    sw.type = "button";
-    sw.addEventListener("click", UI.openSignIn);
-    lede.append(sw);
-    inner.append(lede);
+    band.append(inner);
+    return band;
   }
-  band.append(inner);
+  const grid = el("div", "container band-grid");
+  inner.classList.remove("container");
+  const eyebrowRow = el("div", "band-eyebrow");
+  eyebrowRow.append(el("p", "eyebrow", `Personal Dashboard · ${profile.roleLabel}`), el("span", "role-tag", ROLE_TAG[profile.user.role]));
+  const lede = el("p", "hero-lede", `Verified through WSU single sign-on as ${profile.user.email} (demo). `);
+  const sw = el("button", "link-inline", "Switch profile");
+  sw.type = "button";
+  sw.addEventListener("click", UI.openSignIn);
+  lede.append(sw);
+  inner.append(eyebrowRow, el("h1", "page-title", `Welcome back, ${profile.user.first}`), lede);
+  grid.append(inner, googleCard());
+  band.append(grid);
   return band;
 }
 
@@ -70,6 +114,13 @@ function studentSection() {
   const ul = el("ul", "event-list");
   ul.append(...(upcoming.length ? upcoming.map((ev) => eventRow(ev, { calendar: true })) : [el("li", "event-empty", "Nothing scheduled in your clubs yet.")]));
   evSection.append(ul);
+  const tip = el("p", "info-box", "At an event? Point your phone's camera at the officer's QR code to check in. ");
+  if (Prefs.demo() && upcoming[0]) {
+    const demo = el("a", "side-link", "Demo: check in to your next event");
+    demo.href = `checkin.html?event=${upcoming[0].id}&sim=1`;
+    tip.append(demo);
+  }
+  evSection.append(tip);
 
   const history = db
     .studentAttendance(userId)
@@ -89,6 +140,38 @@ function studentSection() {
     ),
   );
   return [s, evSection, hist];
+}
+
+// ---------- Students: clubs recommended from what their clubs' members also join ----------
+function recommendSection() {
+  const mine = db.memberClubs(profile.user.id);
+  const joined = new Set(mine.map((m) => m.clubId));
+  const scores = new Map();
+  for (const m of mine) {
+    for (const o of db.clubOverlap(m.clubId)) {
+      if (joined.has(o.club.id) || db.clubStatus(o.club.id).status === "inactive") continue;
+      const cur = scores.get(o.club.id) || { club: o.club, score: 0, because: m.club, pct: 0 };
+      cur.score += o.shared;
+      if (o.pct > cur.pct) Object.assign(cur, { because: m.club, pct: o.pct });
+      scores.set(o.club.id, cur);
+    }
+  }
+  const picks = [...scores.values()].sort((a, b) => b.score - a.score).slice(0, 6);
+  const s = section("Recommended for you");
+  if (!picks.length) {
+    s.append(el("p", "muted-text", "Join a club or two and we'll suggest clubs that their members also enjoy."));
+    return s;
+  }
+  const grid = el("div", "tiles");
+  for (const p of picks) {
+    const card = el("div", "tile");
+    const name = el("a", "lead-name rec-link", p.club.name);
+    name.href = `club.html?id=${p.club.id}`;
+    card.append(el("span", "tile-label", p.club.category), name, el("span", "tile-note", `${Math.round(p.pct * 100)}% of ${p.because.name} members also join`), statusBadge(p.club));
+    grid.append(card);
+  }
+  s.append(grid);
+  return s;
 }
 
 // ---------- Student leaders: link to the Officer Hub ----------
@@ -154,6 +237,7 @@ function clubReportSection(initialId) {
     const actions = el("div", "dlg-actions");
     actions.append(button("View public page", "btn-neutral btn-sm", () => UI.openClub(club)));
     if (Auth.canExportClub(profile.user, id)) actions.append(button("Download attendance (CSV)", "btn-secondary btn-sm", () => ClubReport.exportAttendance(club)));
+    actions.append(button("PDF report", "btn-secondary btn-sm", () => window.open(`report.html?club=${id}`, "_blank", "noopener")));
     if (Auth.canAssignPresident(profile.user, id)) actions.append(button("Assign a new president", "btn-primary btn-sm", () => openAssignPresident(club)));
     const lead = el("div", "subsection");
     lead.append(el("h3", "h3-sub", "Leadership & training"), ClubReport.leadership(club));
@@ -212,46 +296,217 @@ function openAssignPresident(club) {
   dlg.showModal();
 }
 
-// ---------- Advisor: clubs you advise ----------
+// ---------- Advisor: advised organizations (card grid) ----------
 function advisorSection(report) {
   const advised = Auth.advisedClubIds(profile.user.id).map((id) => db.getClub(id));
-  const s = section("Clubs you advise");
-  s.append(
-    table(
-      [
-        { label: "Club", render: (c) => clubLink(c) },
-        { label: "Status", render: (c) => statusBadge(c) },
-        { label: "President", render: (c) => presidentOf(c.id)?.user.name ?? badge("warn", "None") },
-        { label: "Members", num: true, render: (c) => String(db.clubStats(c.id).members) },
-        { label: "Active", num: true, render: (c) => String(db.clubStats(c.id).activeMembers) },
-        { label: "Avg. attendance", num: true, render: (c) => fmt.pct(db.clubStats(c.id).attendanceRate) },
-        { label: "Training pending", num: true, render: (c) => String(db.clubLeaders(c.id).filter((l) => l.trainingStatus === "pending").length) },
-        {
-          label: "Report",
-          render: (c) => {
-            const box = el("span", "row-actions");
-            // Assigning a president lives in the club's report, next to its leadership table.
-            const open = button("Report", "btn-neutral btn-sm", () => {
-              report.show(c.id);
-              report.section.scrollIntoView({ behavior: "smooth" });
-            });
-            open.setAttribute("aria-label", `Open the report for ${c.name}`);
-            box.append(open);
-            return box;
-          },
+  const s = section("Advised organizations");
+  if (!advised.length) {
+    s.append(el("p", "muted-text", "You aren't listed as an advisor for any club yet."));
+    return s;
+  }
+  const grid = el("div", "org-grid");
+  for (const club of advised) {
+    const stats = db.clubStats(club.id);
+    const info = UI.clubProfile(club);
+    const m = club.meeting;
+    const card = el("article", "org-card");
+    const name = el("a", "lead-name rec-link", club.name);
+    name.href = `club.html?id=${club.id}`;
+    const pres = presidentOf(club.id);
+    card.append(
+      el("span", "card-category", club.category),
+      name,
+      statusBadge(club),
+      el("p", "card-blurb", info.description || "No description yet."),
+      el("p", "tile-note", `Meets: ${info.meeting || `${m.building} ${m.room}`}`),
+      el("p", "tile-note", `${stats.members} members · ${stats.activeMembers} active · President: ${pres ? pres.user.name : "none"}`),
+    );
+    const actions = el("div", "row-actions");
+    const view = el("a", "btn btn-primary btn-sm", "View club");
+    view.href = `club.html?id=${club.id}`;
+    const chat = button("Google Chat", "btn-secondary btn-sm", () => UI.openMessageOfficers(club));
+    chat.setAttribute("aria-label", `Message ${club.name}'s officers in Google Chat`);
+    const rep = button("Report", "btn-neutral btn-sm", () => {
+      report.show(club.id);
+      report.section.scrollIntoView({ behavior: "smooth" });
+    });
+    actions.append(view, chat, rep);
+    card.append(actions);
+    grid.append(card);
+  }
+  s.append(grid);
+  return s;
+}
+
+// ---------- Upcoming events with Google Calendar sync ----------
+function eventsSyncSection(clubIds, title) {
+  const s = section(title);
+  const ids = clubIds ? new Set(clubIds) : null;
+  const events = db.upcomingEvents({ limit: Infinity }).filter((e) => !ids || ids.has(e.clubId)).slice(0, 8);
+  if (!events.length) {
+    s.append(el("p", "muted-text", "No upcoming events."));
+    return s;
+  }
+  const synced = () => new Set(Store.get("syncedEvents", []));
+  const list = el("ul", "event-list");
+  for (const ev of events) {
+    const li = UI.eventRow(ev, { showClub: true });
+    li.querySelector(".event-tag")?.remove();
+    const b = button("", "btn btn-sm");
+    const draw = () => {
+      const on = synced().has(ev.id);
+      b.className = `btn btn-sm ${on ? "btn-neutral" : "btn-secondary"}`;
+      b.textContent = on ? "Synced in Google Calendar" : "Sync to Calendar";
+      b.disabled = on;
+    };
+    b.addEventListener("click", () =>
+      UI.openCalendarConfirm(ev, {
+        onAdded: () => {
+          Store.set("syncedEvents", [...synced(), ev.id]);
+          draw();
         },
-      ],
-      advised,
-      { caption: "Clubs you advise" },
-    ),
-  );
+      }),
+    );
+    draw();
+    li.append(b);
+    list.append(li);
+  }
+  s.append(list, el("p", "muted-text", "Syncing asks you to confirm the event and the calendar access first."));
+  return s;
+}
+
+// ---------- WSUSA: new club review queue ----------
+const PROPOSAL_LABEL = { review: ["Submitted", "warn"], changes: ["Changes requested", "muted"], approved: ["Approved", "ok"] };
+
+/** Proposals students submitted on Start a Club (this browser) plus the sample queue. */
+function allProposals() {
+  const decisions = Store.get("proposalDecisions", {});
+  const samples = db.sampleProposals.map((p) => ({ ...p, source: "sample", ...(decisions[p.id] || {}) }));
+  const students = db.demoProfiles
+    .map((dp) => ({ dp, prop: Store.get(`clubProposal:${dp.userId}`, null) }))
+    .filter(({ prop }) => prop && prop.status && prop.status !== "draft")
+    .map(({ dp, prop }) => ({
+      id: `student-${dp.userId}`,
+      source: "student",
+      userId: dp.userId,
+      name: prop.basics.name,
+      category: prop.basics.category,
+      type: prop.basics.type,
+      mission: prop.mission.statement,
+      founders: prop.members,
+      advisor: prop.advisor,
+      status: prop.status,
+      feedback: prop.feedback,
+      submittedAt: new Date(prop.submittedAt),
+    }));
+  return [...students, ...samples].sort((a, b) => (a.status === "review" ? 0 : 1) - (b.status === "review" ? 0 : 1) || b.submittedAt - a.submittedAt);
+}
+
+function decide(p, status, feedback = "") {
+  const at = new Date().toISOString();
+  if (p.source === "student") {
+    const key = `clubProposal:${p.userId}`;
+    Store.set(key, { ...Store.get(key, {}), status, feedback, decidedAt: at }); // the student's tracker updates
+  } else {
+    Store.set("proposalDecisions", { ...Store.get("proposalDecisions", {}), [p.id]: { status, feedback, decidedAt: at } });
+  }
+  Store.set("decisionLog", [{ at, name: p.name, status, by: profile.user.name, feedback }, ...Store.get("decisionLog", [])].slice(0, 20));
+}
+
+function reviewQueueSection() {
+  const s = section("WSUSA New Club Review Queue");
+  const body = el("div", "report-body");
+  s.append(body);
+  function draw() {
+    const props = allProposals();
+    const pending = props.filter((p) => p.status === "review").length;
+    s.querySelector(".queue-count")?.remove();
+    const counter = el("span", "queue-count", `${pending} pending`);
+    counter.setAttribute("aria-live", "polite");
+    s.querySelector(".section-head").append(counter);
+    const cards = props.map((p) => {
+      const card = el("article", "proposal-review");
+      const [label, tone] = PROPOSAL_LABEL[p.status] || ["Submitted", "warn"];
+      const meta = el("div", "review-meta");
+      meta.append(el("span", "card-category", `${p.category} · ${p.type}`), badge(tone, label), el("span", "tile-note", `Submitted ${fmt.date.format(p.submittedAt)}${p.source === "sample" ? " · sample" : " · from Start a Club"}`));
+      card.append(meta, el("h3", "h3-sub", p.name || "Untitled club"), el("p", "dlg-desc", p.mission || "No mission statement."));
+      card.append(
+        UI.definitionList([
+          ["Founders", (p.founders || []).map((f) => `${f.name || "(name missing)"} · ${f.role} · ${f.email}`).join("\n")],
+          ["Faculty advisor", `${p.advisor?.name || "(missing)"} · ${p.advisor?.email || ""}${p.advisor?.department ? ` · ${p.advisor.department}` : ""}`],
+        ]),
+      );
+      if (p.feedback && p.status === "changes") card.append(el("p", "warn-banner", `Feedback sent: ${p.feedback}`));
+      if (p.status === "review") {
+        const actions = el("div", "row-actions");
+        const approve = button("Approve Charter", "btn-primary btn-sm", () => {
+          decide(p, "approved");
+          draw();
+        });
+        const changes = button("Request Changes", "btn-secondary btn-sm", () => {
+          changes.disabled = true;
+          const box = el("div", "feedback-box");
+          const ta = el("textarea", "input textarea");
+          ta.id = `feedback-${p.id}`;
+          ta.rows = 3;
+          ta.maxLength = 1000;
+          ta.placeholder = "What should the founders change? Be specific.";
+          const label = el("label", "field");
+          label.htmlFor = ta.id;
+          label.append(el("span", "field-label", "Feedback for the founders"), ta);
+          const err = el("p", "form-error");
+          err.hidden = true;
+          const send = button("Send Feedback", "btn-primary btn-sm", () => {
+            if (!ta.value.trim()) {
+              err.textContent = "Write feedback the founders can act on.";
+              err.hidden = false;
+              return;
+            }
+            decide(p, "changes", ta.value.trim());
+            draw();
+          });
+          const cancel = button("Cancel", "btn-neutral btn-sm", () => {
+            box.remove();
+            changes.disabled = false;
+          });
+          const row = el("div", "row-actions");
+          row.append(send, cancel);
+          box.append(label, err, row);
+          card.append(box);
+          ta.focus();
+        });
+        actions.append(approve, changes);
+        card.append(actions);
+      }
+      return card;
+    });
+    const log = Store.get("decisionLog", []);
+    const logBox = el("div", "subsection");
+    logBox.append(el("h3", "h3-sub", "Decision log"));
+    if (!log.length) logBox.append(el("p", "muted-text", "No decisions yet."));
+    else
+      logBox.append(
+        UI.table(
+          [
+            { label: "When", render: (d) => fmt.when.format(new Date(d.at)) },
+            { label: "Club", render: (d) => d.name },
+            { label: "Decision", render: (d) => (d.status === "approved" ? badge("ok", "Charter approved") : badge("muted", "Changes requested")) },
+            { label: "By", render: (d) => d.by },
+          ],
+          log,
+          { caption: "Decision log" },
+        ),
+      );
+    body.replaceChildren(...(cards.length ? cards : [el("p", "muted-text", "No proposals waiting.")]), logBox, el("p", "muted-text", "Demo: approving doesn't create a real club. Decisions are saved in this browser, and students see them on their Start a Club page."));
+  }
+  draw();
   return s;
 }
 
 // ---------- WSUSA admin: university-wide ----------
 function adminSections() {
   const o = db.overview();
-  const s = section(`University overview · ${o.term}`);
+  const s = section(`University overview · ${o.term}`, button("University report (PDF)", "btn-secondary btn-sm", () => window.open("report.html?scope=university", "_blank", "noopener")));
   s.append(
     tiles(
       tile("Active clubs", String(o.active), `of ${db.clubs.length} registered`, "ok"),
@@ -295,9 +550,41 @@ function adminSections() {
     panel("Under 8 members", small.length, small, (c) => li(clubLink(c), el("span", "muted-text", ` · ${db.clubStats(c.id).members} members`))),
     panel("Officer training pending", training.length, training, (t) => li(`${t.user.name} `, el("span", "muted-text", `· ${t.roleLabel}, ${t.club.name} · due ${fmt.date.format(t.trainingDue)}`))),
   );
+  // Profiles students can't learn much from (real data: the old system's descriptions)
+  const noDesc = db.clubs.filter((c) => !UI.clubProfile(c).description);
+  cols.append(panel("No description", noDesc.length, noDesc, (c) => li(clubLink(c))));
   att.append(cols);
 
-  return [s, att];
+  // Possible duplicates for WSUSA to merge or keep
+  const dupes = section("Possible duplicate clubs");
+  const pairs = db.possibleDuplicates();
+  dupes.append(el("p", "muted-text", "Found by comparing club names. Review each pair: merging keeps members and history together (demo: decisions aren't saved)."));
+  if (!pairs.length) dupes.append(el("p", "muted-text", "No likely duplicates found."));
+  else
+    dupes.append(
+      table(
+        [
+          { label: "Club", render: (p) => clubLink(p.a) },
+          { label: "Possible duplicate", render: (p) => clubLink(p.b) },
+          { label: "Why", render: (p) => p.reason },
+          {
+            label: "Decision",
+            render: () => {
+              const box = el("span", "row-actions");
+              box.append(
+                button("Merge", "btn-secondary btn-sm", () => (box.textContent = "Marked to merge (demo)")),
+                button("Keep both", "btn-neutral btn-sm", () => (box.textContent = "Kept both (demo)")),
+              );
+              return box;
+            },
+          },
+        ],
+        pairs,
+        { caption: "Possible duplicate clubs" },
+      ),
+    );
+
+  return [s, att, dupes];
 }
 
 function allClubsSection(report) {
@@ -309,7 +596,6 @@ function allClubsSection(report) {
   const COLUMNS = [
     { key: "name", label: "Club", sort: (r) => r.club.name, render: (r) => clubLink(r.club) },
     { key: "status", label: "Status", sort: (r) => STATUS_ORDER[r.status.status], render: (r) => statusBadge(r.club) },
-    { key: "type", label: "Type", sort: (r) => r.club.type, render: (r) => r.club.type },
     { key: "members", label: "Members", num: true, sort: (r) => r.members, render: (r) => String(r.members) },
     { key: "active", label: "Active", num: true, sort: (r) => r.activeMembers, render: (r) => String(r.activeMembers) },
     { key: "attendance", label: "Avg. attendance", num: true, sort: (r) => r.attendanceRate ?? -1, render: (r) => fmt.pct(r.attendanceRate) },
@@ -448,9 +734,11 @@ function settingsSection() {
   return s;
 }
 
-// ---------- What this role can do ----------
+// ---------- Role capabilities and permissions ----------
+const SHIELD = `<svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4" stroke-linecap="round"/></svg>`;
+
 function permissionsSection() {
-  const s = section("What your role can do");
+  const s = section("Role capabilities & permissions");
   let can = [];
   let locked = [];
   const oversight = Auth.oversightPermissions(profile.user.role);
@@ -462,10 +750,15 @@ function permissionsSection() {
     can = Auth.capabilitiesFor(top);
     locked = Auth.lockedFor(top);
   }
-  const grid = el("div", "perm-grid");
+  const panel = el("div", "perm-panel");
+  const head = el("div", "perm-head");
+  const icon = el("span", "perm-icon");
+  icon.innerHTML = SHIELD;
+  head.append(icon, el("div", ""));
+  head.lastChild.append(el("span", "tile-label", profile.roleLabel), el("p", "tile-note", "Powers for your role on this platform. Defined in one place so every page follows the same rules."));
   const list = (title, items, tone) => {
-    const box = el("div", "tile");
-    box.append(el("span", "tile-label", title));
+    const box = el("div", "");
+    box.append(el("h3", "field-label", title));
     const ul = el("ul", "perm-list");
     ul.append(...items.map((t) => {
       const li = el("li");
@@ -475,9 +768,11 @@ function permissionsSection() {
     box.append(ul);
     return box;
   };
-  grid.append(list("You can", can, "ok"));
-  if (locked.length) grid.append(list("Locked for your role", locked, "muted"));
-  s.append(grid);
+  const cols = el("div", "perm-grid");
+  cols.append(list("You can", can, "ok"));
+  if (locked.length) cols.append(list("Not part of your role", locked, "muted"));
+  panel.append(head, cols);
+  s.append(panel);
   return s;
 }
 
@@ -493,16 +788,17 @@ if (profile) {
 
   if (role === "admin" || role === "system_admin") {
     const report = clubReportSection(valid(requested) ? requested : [...db.clubs].sort((a, b) => a.name.localeCompare(b.name))[0].id);
-    parts.push(...adminSections(), allClubsSection(report), report.section);
+    parts.push(reviewQueueSection(), ...adminSections(), allClubsSection(report), report.section, eventsSyncSection(null, "Upcoming campus events"));
     if (role === "system_admin") parts.push(settingsSection());
   } else if (role === "advisor") {
     const advised = Auth.advisedClubIds(profile.user.id);
     const report = clubReportSection(valid(requested) ? requested : advised[0] ?? db.clubs[0].id);
-    parts.push(advisorSection(report), report.section);
+    parts.push(advisorSection(report), eventsSyncSection(advised, "Events & calendar sync"), report.section);
   } else {
     const lead = leaderSection();
     if (lead) parts.push(lead);
-    parts.push(...studentSection());
+    const [mineSection, ...rest] = studentSection();
+    parts.push(mineSection, recommendSection(), ...rest);
   }
   parts.push(permissionsSection());
   main.append(...parts);
