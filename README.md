@@ -3,9 +3,11 @@ An institutional grade user friendly student club platform that hosts clubs and 
 
 Applied AI Lab project (Alex Rodriguez, Mauri Nicholls). This repo is a clickable prototype for WSUSA: plain HTML, CSS and JavaScript, no build step and no server. Club names are real (a snapshot of weberorgs.dserec.com); people, events, attendance and reviews are generated demo data.
 
+**Try it live: https://alexx-rodriguez.github.io/WSUclubsAndOrgsWebpage/**
+
 ## Run it
 
-Open `index.html` in a browser. Click **Sign in** to pick a demo profile: student, club officer (a president), faculty advisor, WSUSA admin, system admin, or **Demo / Presenter**.
+Open the live site above, or open `index.html` from a copy of this repo (no install needed). Click **Sign in** to pick a demo profile: student, club officer (a president), faculty advisor, WSUSA admin, system admin, or **Demo / Presenter**.
 
 **For presentations, sign in as Demo / Presenter.** It turns Demo mode on and opens a presenter home: **Start guided tour**, **Reset demo**, one-click **View as** buttons for each role, and links straight to key screens (check-in, Officer Hub, WSUSA forms, review queue, reports). You can also turn Demo mode on from **Display → Demo mode** (or `?demo=1`) while signed in as any role.
 
@@ -29,6 +31,19 @@ WSUSA requires forms from every club president. There are 3 placeholder forms un
 - **Club presidents** (Officer Hub → WSUSA forms) download the blank form and upload the completed one. Rejections show WSUSA's reason and allow resubmitting. Other officers see the status only.
 - Demo: uploads and decisions are saved in this browser (files over 500 KB keep only their name). Other clubs' statuses are generated.
 
+## About the demo data
+
+- **Real:** the 291 club names and descriptions publicly listed on weberorgs.dserec.com (snapshot from October 2026).
+- **Generated:** everyone else — 4,000 students, advisors, events, check-ins, reviews, chat messages and form statuses. Demo email addresses all contain `demo` (e.g. `leah.young.demo62@mail.weber.edu`) so none can match a real WSU account.
+- **Saved per browser:** anything a visitor changes (sign-in, RSVPs, proposals, form uploads, admin decisions) stays in their own browser. Visitors never see each other's changes. **Reset demo** clears it.
+- **The demo semester** (Fall 2026) ends December 11, 2026. After that, "this semester" numbers switch to the last completed semester.
+
+## Live site and updating it
+
+The site is published with **GitHub Pages** from the `main` branch (root folder). Every push to `main` redeploys it automatically within a minute or two; progress shows under the repo's **Actions** tab. A "Page build failed" email right after two quick pushes is usually just a build GitHub cancelled because a newer one started.
+
+To work on it: pull `main`, edit the files, open `index.html` locally to check, then commit and push.
+
 ## Pages
 
 | Page | What it is |
@@ -51,10 +66,10 @@ Design rules are in `DESIGN.md`; notes for AI-assisted work are in `CLAUDE.md`.
 
 The Google code is already written (`js/google.js`). Until the steps below are done, every Google feature runs in demo mode and says so.
 
-1. **Host the site on https.** Google sign-in doesn't work from a file opened on your computer. Options: a WSU-provided server (ask WSU IT) or GitHub Pages (needs a paid GitHub plan for a private repo).
+1. **Host the site on https.** Google sign-in doesn't work from a file opened on your computer. The GitHub Pages site above already uses https, so it can serve as the origin while testing; for a real launch, WSU IT may prefer a weber.edu address.
 2. **Create a Google Cloud project** (ideally under WSU's Google Workspace) and enable the **Google Calendar API** and **Google Chat API**.
 3. **Configure a Chat app** in that project (Google Cloud console → Google Chat API → Configuration). The Chat API requires one, even for messages sent as the student.
-4. **Create an OAuth client ID** (type: Web application). Add your https site address under *Authorized JavaScript origins*.
+4. **Create an OAuth client ID** (type: Web application). Add your https site address under *Authorized JavaScript origins* (for the GitHub Pages site: `https://alexx-rodriguez.github.io`).
 5. **Ask WSU's Google Workspace admins to allow the app.** The Chat scopes are sensitive, so the university must approve it (or Google must verify it).
 6. **Fill in `js/google-config.js`:**
    - `clientId`: the OAuth client ID from step 4 (it's public by design; never put a client secret here).
